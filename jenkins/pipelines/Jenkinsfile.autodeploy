@@ -31,8 +31,10 @@
 // Jenkinsfile.live-autodeploy, which learned the same lesson the hard way.
 //
 // So: staging goes out as soon as CI passes, which keeps it honest about
-// what is on main; live waits for a person.  Both children run with
-// SKIP_APPROVAL=true because the decision has already been made here.
+// what is on main; live follows straight after (since 2026-12-03, when the
+// owner said the click guarded nothing) unless SKIP_APPROVAL is unticked.
+// Both children run with SKIP_APPROVAL=true because the decision has
+// already been made here.
 //
 // The Jenkins job is provisioned by Configuration as Code at
 // ``jenkins/casc.yaml`` in the VomeHome repo →
@@ -51,16 +53,22 @@
 // The key goes in a header rather than the JSON body: it keeps the secret out
 // of the file on disk, and out of any quoting mistake in the payload.
 void notifyApprovalPending(String what) {
+	sendNotice("Approve: ${what}",
+		"A deploy is waiting for you.\\n\\n${what}\\n\\nApprove or abort: ${env.BUILD_URL}input/\\n")
+}
+
+// The same email after the fact: what went live with no click, and what
+// failed while nobody was watching.
+void sendNotice(String subject, String body) {
 	String to = env.APPROVAL_NOTIFY_EMAIL
 	if (!to?.trim()) {
 		echo 'APPROVAL_NOTIFY_EMAIL is not set, so no approval email was sent. Add it to jenkins/.env.'
 		return
 	}
 	try {
-		String body = "A deploy is waiting for you.\\n\\n${what}\\n\\nApprove or abort: ${env.BUILD_URL}input/\\n"
 		writeFile file: 'approval-mail.json', text: (
 			'{"sender":"noreply@vome.io","to":["' + to.trim() + '"],' +
-			'"subject":"Approve: ' + what + '","text_body":"' + body + '"}'
+			'"subject":"' + subject + '","text_body":"' + body + '"}'
 		)
 		withCredentials([string(credentialsId: 'portal-smtp2go-api-key', variable: 'SMTP_KEY')]) {
 			sh '''
@@ -107,8 +115,8 @@ pipeline {
 		)
 		booleanParam(
 			name: 'SKIP_APPROVAL',
-			defaultValue: false,
-			description: 'Bypass the manual LIVE approval. Only with branch protection enforced on main — otherwise the click is the only thing between a push and production.'
+			defaultValue: true,
+			description: 'Skip the manual LIVE approval click (the default since 2026-12-03: the owner clicked without reading, so it guarded nothing). Untick to make one build wait. Staging still goes first, and an email follows every live deploy.'
 		)
 	}
 
@@ -201,12 +209,20 @@ pipeline {
 	post {
 		success {
 			echo "✓ MCP ${env.MCP_SHA} promoted to live."
+			script {
+				if (params.SKIP_APPROVAL) {
+					sendNotice("Live: MCP ${env.MCP_SHA}",
+						"MCP ${env.MCP_SHA} went to staging and then live.\\n\\nNo approval click. Build: ${env.BUILD_URL}\\n")
+				}
+			}
 		}
 		aborted {
 			echo "MCP ${env.MCP_SHA} was not promoted — the approval timed out or was cancelled. Staging is on this commit; live is not."
 		}
 		failure {
 			echo "✗ Promotion of MCP ${env.MCP_SHA} failed. Check ${env.DEPLOY_JOB_NAME} for which stage gave up."
+			sendNotice("FAILED: MCP ${env.MCP_SHA}",
+				"MCP ${env.MCP_SHA} did not reach live (staging or live deploy failed).\\n\\nBuild: ${env.BUILD_URL}console\\n")
 		}
 	}
 }

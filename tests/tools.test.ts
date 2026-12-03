@@ -865,6 +865,52 @@ describe("automation traces", () => {
 		expect(textOf(result)).toMatch(/ha_list_automations/);
 	});
 
+	// HA names the entity after the alias, so agents pass the bare entity name,
+	// or automation. plus the id; both used to come back as "no stored traces".
+	it("takes the bare entity name, or automation. plus the id, for the same automation", async () => {
+		for (const item of ["morning", "automation.1699999999999"]) {
+			const calls: Array<Record<string, unknown>> = [];
+			const server = traceHarness(calls);
+			jsonOf(await server.call("ha_list_traces", { item }));
+			expect(calls[0]).toEqual({ type: "trace/list", domain: "automation", item_id: "1699999999999" });
+		}
+	});
+
+	it("says no automation has that name, instead of 'trigger it and try again'", async () => {
+		const server = buildHarness({
+			rest: { getStates: async () => automationStates as any },
+			ws: { sendCommand: async () => [] as any }
+		});
+		const result = await server.call("ha_get_trace", { item: "evening" });
+		expect(result.isError).toBe(true);
+		expect(textOf(result)).toMatch(/No automation has the id or entity_id 'evening'/);
+		expect(textOf(result)).not.toMatch(/trigger it/);
+	});
+
+	it("deletes by id only, and names the other automation an entity name matched", async () => {
+		const server = buildHarness({
+			env: { HA_ALLOW_WRITE: "true", HA_ALLOW_CONFIG_WRITE: "true" },
+			rest: {
+				getStates: async () => automationStates as any,
+				deleteAutomationConfig: async () => {
+					throw new HaApiError("not found", 404, "");
+				}
+			} as any
+		});
+		const result = await server.call("ha_delete_automation", { automation_id: "morning" });
+		expect(result.isError).toBe(true);
+		expect(textOf(result)).toMatch(/Nothing deleted: no automation has the unique id 'morning'\. automation\.morning is a different one: its id is '1699999999999'/);
+	});
+
+	it("still says 'trigger it' for an automation that exists but has not run", async () => {
+		const server = buildHarness({
+			rest: { getStates: async () => automationStates as any },
+			ws: { sendCommand: async () => [] as any }
+		});
+		const result = await server.call("ha_get_trace", { item: "automation.morning" });
+		expect(textOf(result)).toMatch(/No stored traces for automation '1699999999999'.*trigger it/);
+	});
+
 	it("defaults to the latest run and names the step that blocked it", async () => {
 		const calls: Array<Record<string, unknown>> = [];
 		const server = traceHarness(calls);

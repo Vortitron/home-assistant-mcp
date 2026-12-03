@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { HaApiError } from "../ha/restClient.js";
 import type { HaTraceDetail, HaTraceSummary } from "../ha/types.js";
-import { resolveAutomationId } from "./automations.js";
+import { findAutomationState, resolveAutomationId } from "./automations.js";
 import { errorResult, jsonResult, runTool, truncate, type ToolContext } from "./helpers.js";
 
 /**
@@ -210,6 +210,29 @@ function evictedRunMessage(
 	);
 }
 
+/**
+ * Why there is no run to show. "Trigger it and try again" is right only for
+ * an automation that exists; for a name that matches none it sent agents off
+ * to trigger something that was never there.
+ */
+async function noTracesMessage(
+	ctx: ToolContext,
+	domain: TraceDomain,
+	item: string,
+	itemId: string | undefined
+): Promise<string> {
+	if (domain === "automation") {
+		const known = await findAutomationState(ctx, item).catch(() => "unknown" as const);
+		if (known === undefined) {
+			return (
+				`No automation has the id or entity_id '${item}'. An automation's entity is named after its ` +
+				`alias, not its id, so the two often differ: find it with ha_list_automations, which shows both.`
+			);
+		}
+	}
+	return `No stored traces for ${domain} '${itemId}'. Traces only cover runs since the last restart — trigger it and try again.`;
+}
+
 export function registerTraceTools(server: McpServer, ctx: ToolContext): void {
 	server.registerTool(
 		"ha_list_traces",
@@ -322,9 +345,7 @@ export function registerTraceTools(server: McpServer, ctx: ToolContext): void {
 						})
 					)[0];
 					if (!latest?.run_id) {
-						return errorResult(
-							`No stored traces for ${traceDomain} '${itemId}'. Traces only cover runs since the last restart — trigger it and try again.`
-						);
+						return errorResult(await noTracesMessage(ctx, traceDomain, item ?? "", itemId));
 					}
 					runId = latest.run_id;
 				}

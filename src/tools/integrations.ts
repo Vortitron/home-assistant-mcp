@@ -3,6 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { evaluateConfigWrite } from "../safety.js";
 import { errorResult, jsonResult, runTool, type ToolContext } from "./helpers.js";
 import { userAgent } from "../version.js";
+import { rateLimitedMessage } from "../rateLimit.js";
 
 const VOME_DOMAIN = "vomesync";
 
@@ -33,7 +34,10 @@ async function configEntriesGet<T>(ctx: ToolContext, haApiPath: string): Promise
 	});
 	const text = await response.text();
 	if (!response.ok) {
-		throw new Error(`GET ${haApiPath} failed (${response.status}): ${text.slice(0, 400)}`);
+		throw new Error(
+			rateLimitedMessage(response.status, text, response.headers.get("retry-after")) ??
+				`GET ${haApiPath} failed (${response.status}): ${text.slice(0, 400)}`
+		);
 	}
 	return (text ? JSON.parse(text) : undefined) as T;
 }
@@ -60,7 +64,10 @@ async function configEntriesPost<T>(
 	});
 	const text = await response.text();
 	if (!response.ok) {
-		throw new Error(`POST ${haApiPath} failed (${response.status}): ${text.slice(0, 400)}`);
+		throw new Error(
+			rateLimitedMessage(response.status, text, response.headers.get("retry-after")) ??
+				`POST ${haApiPath} failed (${response.status}): ${text.slice(0, 400)}`
+		);
 	}
 	return (text ? JSON.parse(text) : undefined) as T;
 }
@@ -82,7 +89,10 @@ async function configEntriesDelete<T>(ctx: ToolContext, haApiPath: string): Prom
 	});
 	const text = await response.text();
 	if (!response.ok) {
-		throw new Error(`DELETE ${haApiPath} failed (${response.status}): ${text.slice(0, 400)}`);
+		throw new Error(
+			rateLimitedMessage(response.status, text, response.headers.get("retry-after")) ??
+				`DELETE ${haApiPath} failed (${response.status}): ${text.slice(0, 400)}`
+		);
 	}
 	return (text ? JSON.parse(text) : undefined) as T;
 }

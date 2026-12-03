@@ -8,6 +8,7 @@ import {
 } from "./client.js";
 import { createEsphomeActivityLog } from "./activity.js";
 import { userAgent } from "../version.js";
+import { rateLimitedMessage } from "../rateLimit.js";
 
 /** Build output is polled; these bound how eagerly and for how long. */
 const POLL_MIN_MS = 500;
@@ -107,7 +108,8 @@ export function createBrokeredEsphomeDashboardClient(
 			const text = await response.text();
 			if (!response.ok) {
 				throw new EsphomeError(
-					`VomeHome ESPHome broker ${method} ${path} responded ${response.status}: ${brokerErrorDetail(text)}`
+					rateLimitedMessage(response.status, text, response.headers.get("retry-after")) ??
+						`VomeHome ESPHome broker ${method} ${path} responded ${response.status}: ${brokerErrorDetail(text)}`
 				);
 			}
 			if (options.expectJson === false) {

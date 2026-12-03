@@ -11,6 +11,7 @@ import { errorResult, jsonResult, runTool, textResult, type ToolContext } from "
 import { COMPONENT_MAX_ENTRIES, DEFAULT_LIST_LIMIT, shapeListing, type ComponentListing } from "./configListing.js";
 import { refuseWrongHome } from "./instanceStamp.js";
 import { userAgent } from "../version.js";
+import { rateLimitedMessage } from "../rateLimit.js";
 
 /**
  * Files under Home Assistant's config directory — configuration.yaml and its
@@ -63,7 +64,9 @@ async function filesRequest<T>(
 	});
 	const text = await response.text();
 	if (!response.ok) {
-		const message = `${init.method} ${path} failed (${response.status}): ${text.slice(0, 400)}`;
+		const message =
+			rateLimitedMessage(response.status, text, response.headers.get("retry-after")) ??
+			`${init.method} ${path} failed (${response.status}): ${text.slice(0, 400)}`;
 		// Files ride the same route as everything else, so a restart fails
 		// them the same way; say so rather than show the relay's 502.
 		const explained = await explainRestart(new HaApiError(message, response.status, text), () => ctx.rest.getConfig());

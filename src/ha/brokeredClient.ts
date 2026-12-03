@@ -26,6 +26,7 @@ import type {
 	HaTarget
 } from "./types.js";
 import { userAgent } from "../version.js";
+import { rateLimitedMessage } from "../rateLimit.js";
 
 /**
  * Home Assistant REST client that talks to a VomeHome instance *through* the
@@ -135,7 +136,11 @@ export function createBrokeredHaRestClient(
 			}
 			const text = await response.text();
 			if (!response.ok) {
-				throw new HaApiError(brokerErrorMessage(method, path, response.status, text), response.status, text);
+				throw new HaApiError(
+					rateLimitedMessage(response.status, text, response.headers.get("retry-after")) ?? brokerErrorMessage(method, path, response.status, text),
+					response.status,
+					text
+				);
 			}
 			if ((options.expect ?? "json") === "text") {
 				return text as unknown as T;

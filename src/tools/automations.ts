@@ -12,33 +12,50 @@ function automationIdOf(state: HaState): string | undefined {
 	return typeof id === "string" ? id : undefined;
 }
 
-async function findAutomationState(
+/**
+ * The automation an agent means, by entity_id or unique id, in either spelling.
+ *
+ * Home Assistant names an automation's entity after its alias, not its id, so
+ * `automation.x` and the id `x` are often different automations or none. Agents
+ * mix them up all the time: the bare entity name (`morning_lights` for
+ * `automation.morning_lights`), or `automation.` plus the id. Each was read
+ * strictly as written, so ha_get_trace answered "no stored traces, trigger it"
+ * about an automation that had just run (6 of 9 live calls failed, 27 Nov to
+ * 1 Dec 2026). So the spelling given is tried first, then the other one.
+ */
+export async function findAutomationState(
 	ctx: ToolContext,
 	reference: string
 ): Promise<HaState | undefined> {
 	const states = await ctx.rest.getStates();
 	const automations = states.filter((state) => state.entity_id.startsWith(AUTOMATION_PREFIX));
+	const byEntity = (entityId: string) => automations.find((state) => state.entity_id === entityId);
+	const byId = (id: string) => automations.find((state) => automationIdOf(state) === id);
 	if (reference.startsWith(AUTOMATION_PREFIX)) {
-		return automations.find((state) => state.entity_id === reference);
+		return byEntity(reference) ?? byId(reference.slice(AUTOMATION_PREFIX.length));
 	}
-	return automations.find((state) => automationIdOf(state) === reference);
+	return byId(reference) ?? byEntity(`${AUTOMATION_PREFIX}${reference}`);
 }
 
-/**
- * Resolve an automation reference (entity_id *or* unique id) to the unique id
- * that the config and trace APIs key on. Returns undefined when an
- * `automation.*` entity_id has no resolvable unique id (YAML automations
- * without an `id:`).
- */
 export async function resolveAutomationId(
 	ctx: ToolContext,
 	reference: string
 ): Promise<string | undefined> {
-	if (!reference.startsWith(AUTOMATION_PREFIX)) {
-		return reference;
-	}
 	const state = await findAutomationState(ctx, reference);
-	return state ? automationIdOf(state) : undefined;
+	if (state) {
+		return automationIdOf(state);
+	}
+	// Not loaded right now (a config error, or saved a moment ago): a bare
+	// reference may still be the id the config and trace APIs know.
+	return reference.startsWith(AUTOMATION_PREFIX) ? undefined : reference;
+}
+
+/** Asked by id, found only by entity name: a different automation, so say whose id it has. */
+function otherAutomationMessage(id: string, state: HaState, otherId: string): string {
+	return (
+		`no automation has the unique id '${id}'. ${state.entity_id} is a different one: its id is '${otherId}' ` +
+		`(an automation's entity is named after its alias, not its id).`
+	);
 }
 
 function isNotFound(error: unknown): boolean {
@@ -149,6 +166,10 @@ export function registerAutomationTools(server: McpServer, ctx: ToolContext): vo
 									`the running automations. ha_list_automations lists them with their ids.`
 							);
 						}
+						const otherId = automationIdOf(state);
+						if (otherId && otherId !== id) {
+							return errorResult(otherAutomationMessage(id, state, otherId));
+						}
 					}
 					return errorResult(notInEditorMessage(automation, state, id));
 				}
@@ -212,6 +233,10 @@ export function registerAutomationTools(server: McpServer, ctx: ToolContext): vo
 					const state = await findAutomationState(ctx, automation_id).catch(() => undefined);
 					if (!state) {
 						return errorResult(`Nothing deleted: no automation has the unique id '${automation_id}'.`);
+					}
+					const otherId = automationIdOf(state);
+					if (otherId && otherId !== automation_id) {
+						return errorResult(`Nothing deleted: ${otherAutomationMessage(automation_id, state, otherId)}`);
 					}
 					return errorResult(`Nothing deleted: ${notInEditorMessage(automation_id, state, automation_id)}`);
 				}

@@ -1,6 +1,7 @@
 import type { Config } from "../config.js";
 import type { Logger } from "../logger.js";
 import { userAgent } from "../version.js";
+import { rateLimitedMessage } from "../rateLimit.js";
 
 /**
  * Client for the VomeHome portal API (managed Home Assistant hosting).
@@ -244,7 +245,8 @@ export function createVomeHomeClient(config: Config, logger: Logger): VomeHomeCl
 			const text = await response.text();
 			if (!response.ok) {
 				throw new VomeHomeError(
-					`VomeHome ${method} ${path} responded ${response.status} ${response.statusText}`,
+					rateLimitedMessage(response.status, text, response.headers.get("retry-after")) ??
+						`VomeHome ${method} ${path} responded ${response.status} ${response.statusText}`,
 					response.status,
 					text
 				);

@@ -41,6 +41,32 @@ manually check whether it worked. With this server the agent does all of that:
 All write operations are **off by default** and gated behind an explicit safety
 policy (see [Safety](#safety)).
 
+### Home Assistant's own MCP server, or this one?
+
+Home Assistant has an MCP server of its own (Settings → System → AI). Since
+2026.12 its *Home Assistant* tool set lets an administrator's AI app add
+integrations and helpers, organise areas, floors and labels, rename or hide
+devices and entities, change Energy settings, and read automations, scripts,
+traces, statistics, repairs and the installed apps. It runs inside Home
+Assistant and signs in with your Home Assistant account. For looking after a
+home from a chat app, start there.
+
+This server is for building things in the home rather than tidying it. It
+adds what the built-in one doesn't do:
+
+- **write** automations, scripts and dashboards behind a write-gate, and
+  (through the Vome integration) edit the YAML files under `config/`;
+- **ESPHome**: edit, validate, compile and flash device firmware;
+- **Supervisor**: install and configure apps, and read their logs;
+- **Node-RED** flows;
+- **several homes** from one connection, and (through [Vome](https://vome.io))
+  homes with no open port at all;
+- the **Claude Code side panes** that show the work as it happens.
+
+They work together. The Vome integration offers its tools as a Home Assistant
+AI tool set, so ticking **Vome** in the Model Context Protocol Server's
+settings gives an AI app on Home Assistant's own server those tools too.
+
 ---
 
 ## Tools

@@ -423,18 +423,35 @@ export async function hostedUploadLink(
 		const why = error instanceof Error ? error.message : String(error);
 		return errorResult(`${fallback}\n\n(No upload link could be made: ${why})`);
 	}
-	const minutes = link.expires_at ? Math.max(1, Math.round((link.expires_at * 1000 - Date.now()) / 60000)) : 15;
+	const minutes = link.expires_at ? Math.max(1, Math.round((link.expires_at * 1000 - Date.now()) / 60000)) : 5;
 	return jsonResult({
 		uploaded: false,
 		next:
 			"This is the hosted Vome MCP, which cannot see your files. Run the command below where the file is " +
-			`(a shell on your machine). It needs no key: the link writes only '${path}' on this home and works ` +
-			`for ${minutes} minutes. It answers with JSON; a 'path' and 'bytes' in it mean the file is written.`,
+			`(a shell on your machine), straight away. It needs no key: the link writes only '${path}' on this home, ` +
+			`works once and expires in ${minutes} minutes. It answers with JSON; a 'path' and 'bytes' in it mean the ` +
+			"file is written. If it fails, call this tool again for a new link.",
 		run: `curl -sS --data-binary @${shellQuote(localPath)} -H 'Content-Type: application/octet-stream' ${shellQuote(link.url)}`,
 		path,
 		max_bytes: link.max_bytes ?? null,
 		...(after ? { after } : {})
 	});
+}
+
+/**
+ * ha_upload_file on the hosted server for a YAML file. Upload links never
+ * write YAML (portal files_proxy_api.py, 7 Dec 2026): anyone holding a link
+ * could use it, and configuration.yaml decides how the home runs. YAML is
+ * text, so the agent can read it and send it as ha_write_config_file's
+ * content, which is checked and put back if it breaks the configuration.
+ */
+export function hostedYamlUploadMessage(path: string, localPath: string): string {
+	return (
+		"Nothing uploaded: on the hosted Vome MCP an upload link never writes YAML. Read " +
+		`${localPath} where it is and send its text with ha_write_config_file (path '${path}', content = the ` +
+		"file's text). That also runs Home Assistant's configuration check and puts the old file back if the " +
+		"change breaks it. For a change to part of an existing file, ha_edit_config_file sends only the edit."
+	);
 }
 
 /**
@@ -666,7 +683,8 @@ export function registerConfigFileTools(server: McpServer, ctx: ToolContext): vo
 				"put back if the check fails. At most 2 MiB per file.\n\n" +
 				"On the hosted Vome MCP, which runs on Vome's servers and cannot see your files, this tool reads " +
 				"nothing: it answers with a one-line curl to run where the file is, to a link that writes this one " +
-				"path for 15 minutes and needs no key.\n\n" +
+				"path once, within 5 minutes, and needs no key. A link never writes YAML: there, read the file and " +
+				"send its text with ha_write_config_file, which also checks it.\n\n" +
 				"Requires the ha:files scope. A successful write does not apply the change: restart Home Assistant " +
 				"or reload the relevant domain where that matters. Files under www/ are served at /local/ straight away, " +
 				"unless the www folder itself is new since Home Assistant started: then it needs one restart first.",
@@ -704,15 +722,15 @@ export function registerConfigFileTools(server: McpServer, ctx: ToolContext): vo
 				// On the hosted server "local" is Vome's disk. Never read it.
 				if (ctx.config.hosted) {
 					const home = instance_id ?? ctx.instances.activeId();
+					if (/\.ya?ml$/i.test(path)) {
+						return errorResult(hostedYamlUploadMessage(path, local_path));
+					}
 					return hostedUploadLink(
 						ctx,
 						home,
 						path,
 						local_path,
-						hostedUploadMessage(ctx.config.vomehome.apiUrl, home, path, local_path),
-						/\.ya?ml$/i.test(path)
-							? "A file sent this way is not run through Home Assistant's configuration check: run ha_check_config after."
-							: undefined
+						hostedUploadMessage(ctx.config.vomehome.apiUrl, home, path, local_path)
 					);
 				}
 				if (!ctx.config.brokered) {

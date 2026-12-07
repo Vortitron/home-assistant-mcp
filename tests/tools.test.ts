@@ -1346,34 +1346,27 @@ describe("esphome_save_config from a local file", () => {
 		expect(files.saved).toEqual([]);
 	});
 
-	it("on the hosted server, reads nothing and gives a keyless upload into esphome/ instead", async () => {
+	it("on the hosted server, reads nothing and says to send the YAML inline (links never write YAML)", async () => {
 		const local = join(dir, "secret.yaml");
 		writeFileSync(local, "wifi:\n  password: on-the-server\n");
 		const files = saving();
-		const fetchMock = vi.fn(async (input: unknown) =>
-			String(input).includes("path=esphome%2Floft.yaml")
-				? new Response(JSON.stringify({ url: "https://vome.io/up/file/f1.rly-1.xyz", max_bytes: 2097152 }), { status: 200 })
-				: new Response("not found", { status: 404 })
-		);
+		const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
 		vi.stubGlobal("fetch", fetchMock);
 		const server = buildHarness({
 			env: { ...env, HA_TOKEN: "", VOMEHOME_TOKEN: "vh_test", VOMEHOME_INSTANCE_ID: "rly-1", MCP_HOSTED: "1" },
 			esphome: files.client
 		});
 		const result = await server.call("esphome_save_config", { configuration: "loft.yaml", yaml_path: local });
-		const missing = await server.call("esphome_save_config", { configuration: "lost.yaml", yaml_path: join(dir, "nope.yaml") });
 		vi.unstubAllGlobals();
 
-		expect(result.isError).toBeFalsy();
+		expect(result.isError).toBe(true);
 		const text = textOf(result);
-		expect(text).toContain(`--data-binary @'${local}'`);
-		expect(text).toContain("https://vome.io/up/file/f1.rly-1.xyz");
-		expect(text).toMatch(/Vome app/);
+		expect(text).toMatch(/hosted Vome MCP/);
+		expect(text).toContain(`Read ${local} where it is`);
+		expect(text).toContain("'yaml'");
 		expect(text).not.toContain("on-the-server");
-		// Never looked at the disk: a missing file gets a link or the REST route, never "does not exist".
-		expect(textOf(missing)).not.toMatch(/does not exist/);
-		expect(textOf(missing)).toMatch(/hosted Vome MCP/);
-		expect(textOf(missing)).toContain("https://vome.io/api/v1/instances/rly-1/ha/files/write?path=esphome%2Flost.yaml");
+		expect(text).not.toContain("/up/file/");
+		expect(fetchMock).not.toHaveBeenCalled();
 		expect(files.saved).toEqual([]);
 	});
 
@@ -1996,7 +1989,7 @@ describe("ha_upload_file", () => {
 		const fetchMock = vi.fn(async (input: unknown, init: any) => {
 			expect(init.method).toBe("POST");
 			return new Response(JSON.stringify({
-				url: "https://vome.io/up/file/f1.rly-1.abc", expires_at: Math.floor(Date.now() / 1000) + 900, max_bytes: 2097152
+				url: "https://vome.io/up/file/f2.rly-1.abc", expires_at: Math.floor(Date.now() / 1000) + 300, max_bytes: 2097152
 			}), { status: 200 });
 		});
 		vi.stubGlobal("fetch", fetchMock);
@@ -2012,10 +2005,23 @@ describe("ha_upload_file", () => {
 		const body = JSON.parse(textOf(result).split("[vome-instance]")[0]!);
 		expect(body.uploaded).toBe(false);
 		expect(body.run).toBe(
-			`curl -sS --data-binary @'${local.replace("'", "'\\''")}' -H 'Content-Type: application/octet-stream' 'https://vome.io/up/file/f1.rly-1.abc'`
+			`curl -sS --data-binary @'${local.replace("'", "'\\''")}' -H 'Content-Type: application/octet-stream' 'https://vome.io/up/file/f2.rly-1.abc'`
 		);
-		expect(body.next).toMatch(/15 minutes/);
+		expect(body.next).toMatch(/works once and expires in 5 minutes/);
 		expect(textOf(result)).not.toContain("secret on the server");
+	});
+
+	it("on the hosted server, never asks for a link for YAML: says to send its text instead", async () => {
+		const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+		vi.stubGlobal("fetch", fetchMock);
+		const server = buildHarness({ env: { ...BROKERED, MCP_HOSTED: "1" } });
+		const result = await server.call("ha_upload_file", {
+			instance_id: "rly-1", local_path: join(dir, "configuration.yaml"), path: "configuration.yaml"
+		});
+		expect(result.isError).toBe(true);
+		expect(textOf(result)).toMatch(/never writes YAML/);
+		expect(textOf(result)).toContain("ha_write_config_file");
+		expect(fetchMock).not.toHaveBeenCalled();
 	});
 
 	it("on the hosted server, falls back to the REST upload when the portal has no upload links", async () => {

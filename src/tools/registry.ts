@@ -37,9 +37,11 @@ export function registerRegistryTools(server: McpServer, ctx: ToolContext): void
 	server.registerTool(
 		"ha_list_areas",
 		{
-			title: "List areas",
+			title: "List areas and floors",
 			description:
-				"List all Home Assistant areas (rooms/zones) with their ids, names and floor. Use the area_id or name to filter other tools.",
+				"List all Home Assistant areas (rooms/zones) with their ids, names, floor, icon, Assist aliases and " +
+				"labels, and the floors they sit on. Use the area_id or name to filter other tools; change them " +
+				"with ha_set_area and ha_set_floor.",
 			inputSchema: {},
 			annotations: { readOnlyHint: true, openWorldHint: true }
 		},
@@ -49,9 +51,27 @@ export function registerRegistryTools(server: McpServer, ctx: ToolContext): void
 				const rows = areas.map((area) => ({
 					area_id: area.area_id,
 					name: area.name,
-					floor_id: area.floor_id ?? null
+					floor_id: area.floor_id ?? null,
+					icon: area.icon ?? null,
+					aliases: area.aliases ?? [],
+					labels: (area.labels as string[] | undefined) ?? []
 				}));
-				return jsonResult({ count: rows.length, areas: rows });
+				// Floors arrived in HA 2024.4; an older home, or a broker that refuses
+				// the command, still gets its areas.
+				let floors: unknown[] | undefined;
+				try {
+					const listed = await ctx.ws.sendCommand<Array<Record<string, unknown>>>({ type: "config/floor_registry/list" });
+					floors = (listed ?? []).map((floor) => ({
+						floor_id: floor.floor_id,
+						name: floor.name,
+						level: floor.level ?? null,
+						icon: floor.icon ?? null,
+						aliases: floor.aliases ?? []
+					}));
+				} catch {
+					floors = undefined;
+				}
+				return jsonResult({ count: rows.length, areas: rows, ...(floors ? { floors } : {}) });
 			})
 	);
 
@@ -103,7 +123,8 @@ export function registerRegistryTools(server: McpServer, ctx: ToolContext): void
 					name: device.name_by_user ?? device.name ?? null,
 					manufacturer: device.manufacturer ?? null,
 					model: device.model ?? null,
-					area_id: device.area_id ?? null
+					area_id: device.area_id ?? null,
+					labels: (device.labels as string[] | undefined) ?? []
 				}));
 				return jsonResult({
 					total: limited.total,
@@ -119,7 +140,7 @@ export function registerRegistryTools(server: McpServer, ctx: ToolContext): void
 		{
 			title: "Get entity registry",
 			description:
-				"Inspect the entity registry: platform, area, device, unique-id metadata and whether entities are disabled or hidden. Useful for finding disabled entities or the area/device an entity belongs to.",
+				"Inspect the entity registry: platform, area, device, unique-id metadata, icon, labels, categories (scope → category_id) and whether entities are disabled or hidden. Useful for finding disabled entities or the area/device an entity belongs to.",
 			inputSchema: {
 				entity_id: z.string().optional().describe("Exact entity_id to look up."),
 				domain: z.string().optional().describe("Filter to a single domain, e.g. 'light'."),
@@ -157,6 +178,9 @@ export function registerRegistryTools(server: McpServer, ctx: ToolContext): void
 					device_id: entry.device_id ?? null,
 					name: entry.name ?? entry.original_name ?? null,
 					entity_category: entry.entity_category ?? null,
+					icon: entry.icon ?? null,
+					labels: (entry.labels as string[] | undefined) ?? [],
+					categories: (entry.categories as Record<string, string> | undefined) ?? {},
 					disabled_by: entry.disabled_by ?? null,
 					hidden_by: entry.hidden_by ?? null
 				}));

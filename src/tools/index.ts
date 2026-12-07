@@ -30,6 +30,7 @@ import { registerUserTools } from "./users.js";
 import { registerServiceLoginTools } from "./serviceLogins.js";
 import { registerScriptTools } from "./scripts.js";
 import { registerRegistryEditTools } from "./registryEdits.js";
+import { registerOrganisationTools } from "./organisation.js";
 import { registerHealthTools } from "./health.js";
 import { registerSnapshotTools } from "./snapshot.js";
 import { registerWatchTools } from "./watch.js";
@@ -77,6 +78,7 @@ export function registerAllTools(rawServer: McpServer, ctx: ToolContext): void {
 	registerServiceLoginTools(server, ctx);
 	registerScriptTools(server, ctx);
 	registerRegistryEditTools(server, ctx);
+	registerOrganisationTools(server, ctx);
 	registerHealthTools(server, ctx);
 	registerSnapshotTools(server, ctx);
 	registerWatchTools(server, ctx);

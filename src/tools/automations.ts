@@ -4,6 +4,7 @@ import type { HaState } from "../ha/types.js";
 import { HaApiError } from "../ha/restClient.js";
 import { evaluateConfigWrite, evaluateDomainWrite } from "../safety.js";
 import { errorResult, getFriendlyName, jsonResult, runTool, type ToolContext } from "./helpers.js";
+import { listCategories, listLabels } from "./organisation.js";
 
 const AUTOMATION_PREFIX = "automation.";
 
@@ -96,19 +97,52 @@ function whereInYaml(state: HaState | undefined, id: string | undefined): string
 	);
 }
 
+/**
+ * Each automation's category and label names, as the automation list shows
+ * them, or undefined when the registries cannot be read (the list still
+ * comes back without them).
+ */
+async function automationOrganisation(
+	ctx: ToolContext
+): Promise<((entityId: string) => { category: string | null; labels: string[] }) | undefined> {
+	try {
+		const [entries, categories, labels] = await Promise.all([
+			ctx.ws.listEntities(),
+			listCategories(ctx.ws, "automation"),
+			listLabels(ctx.ws)
+		]);
+		const byEntity = new Map(entries.map((entry) => [entry.entity_id, entry]));
+		const categoryName = new Map(categories.map((c) => [c.category_id, c.name]));
+		const labelName = new Map(labels.map((l) => [l.label_id, l.name]));
+		return (entityId) => {
+			const entry = byEntity.get(entityId);
+			const categoryId = (entry?.categories as Record<string, string> | undefined)?.automation;
+			return {
+				category: categoryId ? (categoryName.get(categoryId) ?? categoryId) : null,
+				labels: ((entry?.labels as string[] | undefined) ?? []).map((id) => labelName.get(id) ?? id)
+			};
+		};
+	} catch {
+		return undefined;
+	}
+}
+
 export function registerAutomationTools(server: McpServer, ctx: ToolContext): void {
 	server.registerTool(
 		"ha_list_automations",
 		{
 			title: "List automations",
 			description:
-				"List all automations with their entity_id, unique id (needed to read/edit config), on/off state and last triggered time.",
+				"List all automations with their entity_id, unique id (needed to read/edit config), on/off state, " +
+				"last triggered time, and the category and labels they have in the automation list. Change those " +
+				"with ha_update_entity category=… / labels=… (ha_list_categories, ha_list_labels).",
 			inputSchema: {},
 			annotations: { readOnlyHint: true, openWorldHint: true }
 		},
 		async () =>
 			runTool(ctx.logger, "ha_list_automations", async () => {
 				const states = await ctx.rest.getStates();
+				const organised = await automationOrganisation(ctx);
 				const rows = states
 					.filter((state) => state.entity_id.startsWith(AUTOMATION_PREFIX))
 					.map((state) => ({
@@ -116,7 +150,8 @@ export function registerAutomationTools(server: McpServer, ctx: ToolContext): vo
 						id: automationIdOf(state) ?? null,
 						state: state.state,
 						friendly_name: getFriendlyName(state.attributes) ?? null,
-						last_triggered: state.attributes.last_triggered ?? null
+						last_triggered: state.attributes.last_triggered ?? null,
+						...(organised ? organised(state.entity_id) : {})
 					}));
 				return jsonResult({ count: rows.length, automations: rows });
 			})

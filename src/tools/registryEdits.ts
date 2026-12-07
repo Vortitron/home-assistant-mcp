@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { evaluateConfigWrite } from "../safety.js";
 import { errorResult, jsonResult, runTool, type ToolContext } from "./helpers.js";
+import { CATEGORY_SCOPES, categoryScopeFor, resolveCategoryId, resolveLabelIds } from "./organisation.js";
 
 /**
  * Changing the entity registry, and asking a Matter device to describe
@@ -27,41 +28,138 @@ export function registerRegistryEditTools(server: McpServer, ctx: ToolContext): 
 	server.registerTool(
 		"ha_update_entity",
 		{
-			title: "Rename, move, disable or hide an entity",
+			title: "Rename, move, categorise, label, disable or hide an entity",
 			description:
-				"Change an entity's registry entry: its display name, its entity_id, its area, its icon, or " +
-				"whether it is disabled or hidden. Omit a field to leave it alone; pass null for name, area_id " +
-				"or icon to clear it back to the default. Renaming the entity_id does not update automations, " +
-				"scripts or dashboards that use the old one, so check those first (ha_list_automations). " +
-				"Disabling stops the entity being created at all; hiding only keeps it off auto-generated " +
-				"dashboards. Requires HA_ALLOW_CONFIG_WRITE (ha:config).",
+				"Change an entity's registry entry: its display name, entity_id, area, icon, category, labels, " +
+				"Assist aliases, 'Show as' device class, display options, or whether it is disabled or hidden. " +
+				"Omit a field to leave it alone; pass null for name, area_id, icon, category or device_class to " +
+				"clear it. category puts an automation, script, scene or helper in one of its list's categories " +
+				"(by name or id; ha_list_categories, ha_set_category). labels replaces the labels; add_labels and " +
+				"remove_labels change just those (names or ids; ha_list_labels, ha_set_label). options merges " +
+				"into the entity's options for its domain, e.g. {display_precision: 1} or {unit_of_measurement: " +
+				"'kWh'} on a sensor; null for a key removes it. Renaming the entity_id does not update " +
+				"automations, scripts or dashboards that use the old one, so check those first. Disabling stops " +
+				"the entity being created at all; hiding only keeps it off auto-generated dashboards. Requires " +
+				"HA_ALLOW_CONFIG_WRITE (ha:config).",
 			inputSchema: {
 				entity_id: z.string().regex(ENTITY_ID).describe("The entity to change, e.g. 'sensor.kitchen_temp'."),
 				name: z.string().nullable().optional().describe("Display name; null resets it to the integration's."),
 				new_entity_id: z.string().regex(ENTITY_ID).optional().describe("A new entity_id in the same domain."),
 				area_id: z.string().nullable().optional().describe("Area id from ha_list_areas; null removes it."),
 				icon: z.string().nullable().optional().describe("e.g. 'mdi:radiator'; null resets it."),
+				category: z
+					.string()
+					.min(1)
+					.nullable()
+					.optional()
+					.describe("Category name or id; null takes it out of its category."),
+				category_scope: z
+					.enum(CATEGORY_SCOPES)
+					.optional()
+					.describe(
+						"Which list's categories: worked out for automation, script, scene and input_*/counter/timer/" +
+							"schedule; pass 'helpers' for other helpers (template, group, utility_meter …)."
+					),
+				labels: z.array(z.string()).optional().describe("Label names or ids; replaces all its labels."),
+				add_labels: z.array(z.string()).optional().describe("Label names or ids to add, keeping the rest."),
+				remove_labels: z.array(z.string()).optional().describe("Label names or ids to take off."),
+				aliases: z.array(z.string()).optional().describe("Other names Assist knows it by; replaces the list."),
+				device_class: z
+					.string()
+					.nullable()
+					.optional()
+					.describe("'Show as', e.g. 'door' or 'window' for a binary_sensor, 'outlet' for a switch; null resets it."),
+				options: z
+					.record(z.unknown())
+					.optional()
+					.describe("Keys merged into the entity's options, e.g. {display_precision: 1}; null removes a key."),
+				options_domain: z
+					.string()
+					.optional()
+					.describe("Which options to change; default the entity's domain ('sensor' for a sensor)."),
 				disabled: z.boolean().optional().describe("true disables it (by the user); false enables it again."),
 				hidden: z.boolean().optional().describe("true hides it (by the user); false shows it again.")
 			},
 			annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }
 		},
-		async ({ entity_id, name, new_entity_id, area_id, icon, disabled, hidden }) =>
+		async (args) =>
 			runTool(ctx.logger, "ha_update_entity", async () => {
+				const { entity_id, name, new_entity_id, area_id, icon, disabled, hidden } = args;
 				const refusal = refuse(ctx);
 				if (refusal) return refusal;
 				if (new_entity_id && new_entity_id.split(".")[0] !== entity_id.split(".")[0]) {
 					return errorResult("Refused: new_entity_id must stay in the same domain as entity_id.");
+				}
+				if (args.labels !== undefined && (args.add_labels !== undefined || args.remove_labels !== undefined)) {
+					return errorResult("Pass labels (to replace them all) or add_labels/remove_labels, not both.");
 				}
 				const command: Record<string, unknown> = { type: "config/entity_registry/update", entity_id };
 				if (name !== undefined) command.name = name;
 				if (new_entity_id !== undefined) command.new_entity_id = new_entity_id;
 				if (area_id !== undefined) command.area_id = area_id;
 				if (icon !== undefined) command.icon = icon;
+				if (args.aliases !== undefined) command.aliases = args.aliases;
+				if (args.device_class !== undefined) command.device_class = args.device_class;
 				if (disabled !== undefined) command.disabled_by = disabled ? "user" : null;
 				if (hidden !== undefined) command.hidden_by = hidden ? "user" : null;
+
+				if (args.category !== undefined) {
+					const scope = args.category_scope ?? categoryScopeFor(entity_id);
+					if (!scope) {
+						return errorResult(
+							`Pass category_scope: ${entity_id.split(".")[0]} entities have no category list of their own. ` +
+								"Use 'helpers' if it is a helper (Settings → Helpers); other entities cannot be categorised, " +
+								"so use labels for them."
+						);
+					}
+					if (args.category === null) {
+						command.categories = { [scope]: null };
+					} else {
+						const resolved = await resolveCategoryId(ctx.ws, scope, args.category);
+						if ("error" in resolved) return errorResult(resolved.error);
+						command.categories = { [scope]: resolved.id };
+					}
+				}
+
+				// add/remove and options are changes to what is there now, so read it first.
+				const needsCurrent = args.add_labels !== undefined || args.remove_labels !== undefined || args.options !== undefined;
+				const current = needsCurrent
+					? await ctx.ws.sendCommand<{ labels?: string[]; options?: Record<string, Record<string, unknown> | null> }>({
+							type: "config/entity_registry/get",
+							entity_id
+						})
+					: undefined;
+
+				if (args.labels !== undefined) {
+					const resolved = await resolveLabelIds(ctx.ws, args.labels);
+					if ("error" in resolved) return errorResult(resolved.error);
+					command.labels = resolved.ids;
+				} else if (args.add_labels !== undefined || args.remove_labels !== undefined) {
+					const added = await resolveLabelIds(ctx.ws, args.add_labels ?? []);
+					if ("error" in added) return errorResult(added.error);
+					const removed = await resolveLabelIds(ctx.ws, args.remove_labels ?? []);
+					if ("error" in removed) return errorResult(removed.error);
+					const next = new Set([...(current?.labels ?? []), ...added.ids]);
+					for (const id of removed.ids) next.delete(id);
+					command.labels = [...next];
+				}
+
+				if (args.options !== undefined) {
+					const domain = args.options_domain ?? entity_id.split(".")[0] ?? "";
+					const merged: Record<string, unknown> = { ...(current?.options?.[domain] ?? {}) };
+					for (const [key, value] of Object.entries(args.options)) {
+						if (value === null) delete merged[key];
+						else merged[key] = value;
+					}
+					command.options_domain = domain;
+					command.options = merged;
+				}
+
 				if (Object.keys(command).length === 2) {
-					return errorResult("Nothing to change: pass at least one of name, new_entity_id, area_id, icon, disabled, hidden.");
+					return errorResult(
+						"Nothing to change: pass at least one of name, new_entity_id, area_id, icon, category, labels, " +
+							"add_labels, remove_labels, aliases, device_class, options, disabled, hidden."
+					);
 				}
 				const result = await ctx.ws.sendCommand<Record<string, unknown>>(command);
 				return jsonResult({ updated: true, ...result });
@@ -74,7 +172,8 @@ export function registerRegistryEditTools(server: McpServer, ctx: ToolContext): 
 			title: "Rename a device, move it to an area, or disable it",
 			description:
 				"Change a device's registry entry: its name (the one the owner sets, over the integration's), " +
-				"its area, or whether it is disabled. Entities that follow their device's area move with it; " +
+				"its area, its labels (names or ids; labels replaces them, add_labels/remove_labels change just " +
+				"those), or whether it is disabled. Entities that follow their device's area move with it; " +
 				"an entity given its own area keeps it (ha_update_entity). Disabling a device disables all its " +
 				"entities. Omit a field to leave it alone; pass null for name or area_id to clear it. Takes the " +
 				"device id from ha_list_devices. Requires HA_ALLOW_CONFIG_WRITE (ha:config).",
@@ -87,21 +186,42 @@ export function registerRegistryEditTools(server: McpServer, ctx: ToolContext): 
 					.describe("The owner's name for it (name_by_user); null goes back to the integration's name."),
 				area_id: z.string().nullable().optional().describe("Area id from ha_list_areas; null removes it."),
 				disabled: z.boolean().optional().describe("true disables it (by the user); false enables it again."),
-				labels: z.array(z.string()).optional().describe("Label ids; replaces the device's labels.")
+				labels: z.array(z.string()).optional().describe("Label names or ids; replaces the device's labels."),
+				add_labels: z.array(z.string()).optional().describe("Label names or ids to add, keeping the rest."),
+				remove_labels: z.array(z.string()).optional().describe("Label names or ids to take off.")
 			},
 			annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }
 		},
-		async ({ device_id, name, area_id, disabled, labels }) =>
+		async ({ device_id, name, area_id, disabled, labels, add_labels, remove_labels }) =>
 			runTool(ctx.logger, "ha_update_device", async () => {
 				const refusal = refuse(ctx);
 				if (refusal) return refusal;
+				if (labels !== undefined && (add_labels !== undefined || remove_labels !== undefined)) {
+					return errorResult("Pass labels (to replace them all) or add_labels/remove_labels, not both.");
+				}
+				let labelIds: string[] | undefined;
+				if (labels !== undefined) {
+					const resolved = await resolveLabelIds(ctx.ws, labels);
+					if ("error" in resolved) return errorResult(resolved.error);
+					labelIds = resolved.ids;
+				} else if (add_labels !== undefined || remove_labels !== undefined) {
+					const added = await resolveLabelIds(ctx.ws, add_labels ?? []);
+					if ("error" in added) return errorResult(added.error);
+					const removed = await resolveLabelIds(ctx.ws, remove_labels ?? []);
+					if ("error" in removed) return errorResult(removed.error);
+					const device = (await ctx.ws.listDevices()).find((d) => d.id === device_id);
+					if (!device) return errorResult(`No device has the id '${device_id}' (ha_list_devices).`);
+					const next = new Set([...((device.labels as string[] | undefined) ?? []), ...added.ids]);
+					for (const id of removed.ids) next.delete(id);
+					labelIds = [...next];
+				}
 				const command: Record<string, unknown> = { type: "config/device_registry/update", device_id };
 				if (name !== undefined) command.name_by_user = name;
 				if (area_id !== undefined) command.area_id = area_id;
 				if (disabled !== undefined) command.disabled_by = disabled ? "user" : null;
-				if (labels !== undefined) command.labels = labels;
+				if (labelIds !== undefined) command.labels = labelIds;
 				if (Object.keys(command).length === 2) {
-					return errorResult("Nothing to change: pass at least one of name, area_id, disabled, labels.");
+					return errorResult("Nothing to change: pass at least one of name, area_id, disabled, labels, add_labels, remove_labels.");
 				}
 				const result = await ctx.ws.sendCommand<Record<string, unknown>>(command);
 				return jsonResult({ updated: true, device: result });

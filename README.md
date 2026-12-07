@@ -80,7 +80,7 @@ settings gives an AI app on Home Assistant's own server those tools too.
 | `ha_get_state` | Full state + attributes for one or more entities. |
 | `ha_get_history` | Historical state changes over a time window. Given only a start time, it runs up to now (Home Assistant alone stops 24 hours after the start); `ha_get_logbook` does the same. |
 | `ha_list_services` | Available services (and their fields for a given domain). |
-| `ha_list_areas` | Areas (rooms/zones). |
+| `ha_list_areas` | Areas (rooms/zones) with their floor, icon, aliases and labels, and the floors themselves. |
 | `ha_list_devices` | Device registry (filter by area / search). |
 | `ha_get_entity_registry` | Registry metadata: platform, area, device, disabled/hidden. |
 | `ha_render_template` | Render a Jinja2 template against live state. |
@@ -129,8 +129,12 @@ settings gives an AI app on Home Assistant's own server those tools too.
 | `ha_delete_helper` | Delete a stored helper. Refuses when the id looks shared with a `configuration.yaml` helper, because Home Assistant would take that entity down with it. |
 | `ha_delete_automation` | Delete an automation (also needs `HA_ALLOW_CONFIG_WRITE`). |
 | `ha_get_script` / `ha_set_script` / `ha_delete_script` | Scripts by id, the same way as automations: put a step several automations share in one script. Writes need `HA_ALLOW_CONFIG_WRITE`. |
-| `ha_update_entity` | Rename, re-id, move, re-icon, disable or hide an entity in the registry (needs `HA_ALLOW_CONFIG_WRITE`). |
-| `ha_update_device` | Rename a device, move it to an area, disable it or set its labels (needs `HA_ALLOW_CONFIG_WRITE`). |
+| `ha_update_entity` | Rename, re-id, move, re-icon, disable or hide an entity in the registry; put an automation, script, scene or helper in a category; set, add or remove labels (by name or id); Assist aliases; 'Show as' device class; display options such as a sensor's `display_precision` (needs `HA_ALLOW_CONFIG_WRITE`). |
+| `ha_list_categories` / `ha_set_category` / `ha_delete_category` | The categories that group the automation, script, scene and helper lists; `ha_list_automations` shows each automation's category and labels. Writes need `HA_ALLOW_CONFIG_WRITE`. |
+| `ha_list_labels` / `ha_set_label` / `ha_delete_label` | Labels for entities, devices, areas, automations and helpers, which service calls can target. Writes need `HA_ALLOW_CONFIG_WRITE`. |
+| `ha_set_area` / `ha_delete_area` | Create or change an area: name, floor, icon, aliases, labels, its temperature and humidity sensors (needs `HA_ALLOW_CONFIG_WRITE`). |
+| `ha_set_floor` / `ha_delete_floor` | Create or change a floor; `ha_list_areas` lists floors with the areas (needs `HA_ALLOW_CONFIG_WRITE`). |
+| `ha_update_device` | Rename a device, move it to an area, disable it, or set, add or remove its labels (needs `HA_ALLOW_CONFIG_WRITE`). |
 | `ha_expose_entities` | List or change what Assist, Alexa and Google Assistant can see and control; listing needs only read (changing needs `HA_ALLOW_CONFIG_WRITE`). |
 | `ha_set_energy_prefs` | Change the Energy dashboard's setup; each list passed replaces that list whole, then it is validated (needs `HA_ALLOW_CONFIG_WRITE`). |
 | `ha_get_statistics` | Read long-term statistics (what the Energy dashboard draws) per 5 minutes to month; `largest_changes` lists the biggest buckets, like the Outliers button. |

@@ -75,6 +75,7 @@ export interface HaArea {
 	floor_id?: string | null;
 	icon?: string | null;
 	aliases?: string[];
+	labels?: string[];
 	[key: string]: unknown;
 }
 

@@ -3579,6 +3579,156 @@ describe("ha_supervisor_api: logs and slow calls (16 Oct gap notes)", () => {
 	});
 });
 
+describe("categories, labels, floors and areas", () => {
+	const WRITE = { HA_ALLOW_WRITE: "true", HA_ALLOW_CONFIG_WRITE: "true" };
+	const CATEGORIES = [{ category_id: "c_light", name: "Lighting", icon: null }];
+	const LABELS = [
+		{ label_id: "night", name: "Night mode" },
+		{ label_id: "battery", name: "Battery" }
+	];
+
+	function registryWs(extra: (command: Record<string, unknown>) => unknown = () => ({})) {
+		return vi.fn(async (command: Record<string, unknown>) => {
+			if (command.type === "config/category_registry/list") return command.scope === "automation" ? CATEGORIES : [];
+			if (command.type === "config/label_registry/list") return LABELS;
+			if (command.type === "config/entity_registry/get") {
+				return { entity_id: command.entity_id, labels: ["battery"], options: { sensor: { display_precision: 2, suggested: 1 } } };
+			}
+			return extra(command);
+		});
+	}
+
+	it("puts an automation in a category by name, working out the scope", async () => {
+		const sendCommand = registryWs();
+		const server = buildHarness({ env: WRITE, ws: { sendCommand } });
+		const result = await server.call("ha_update_entity", { entity_id: "automation.porch", category: "lighting" });
+		expect(result.isError).toBeFalsy();
+		expect(sendCommand).toHaveBeenLastCalledWith({
+			type: "config/entity_registry/update",
+			entity_id: "automation.porch",
+			categories: { automation: "c_light" }
+		});
+		await server.call("ha_update_entity", { entity_id: "automation.porch", category: null });
+		expect(sendCommand).toHaveBeenLastCalledWith({
+			type: "config/entity_registry/update",
+			entity_id: "automation.porch",
+			categories: { automation: null }
+		});
+	});
+
+	it("names the categories there are when the one asked for is missing, and wants a scope off the four lists", async () => {
+		const sendCommand = registryWs();
+		const server = buildHarness({ env: WRITE, ws: { sendCommand } });
+		const missing = await server.call("ha_update_entity", { entity_id: "automation.porch", category: "Heating" });
+		expect(missing.isError).toBe(true);
+		expect(textOf(missing)).toMatch(/'Lighting'/);
+		expect(textOf(missing)).toMatch(/ha_set_category/);
+		const noScope = await server.call("ha_update_entity", { entity_id: "sensor.a", category: "x" });
+		expect(noScope.isError).toBe(true);
+		expect(textOf(noScope)).toMatch(/category_scope/);
+		expect(sendCommand.mock.calls.some(([c]) => c.type === "config/entity_registry/update")).toBe(false);
+	});
+
+	it("adds and removes labels by name against what the entity has, and merges options", async () => {
+		const sendCommand = registryWs();
+		const server = buildHarness({ env: WRITE, ws: { sendCommand } });
+		await server.call("ha_update_entity", {
+			entity_id: "sensor.porch_temp",
+			add_labels: ["Night mode"],
+			remove_labels: ["battery"],
+			options: { display_precision: 1, suggested: null },
+			aliases: ["porch"],
+			device_class: null
+		});
+		expect(sendCommand).toHaveBeenLastCalledWith({
+			type: "config/entity_registry/update",
+			entity_id: "sensor.porch_temp",
+			aliases: ["porch"],
+			device_class: null,
+			labels: ["night"],
+			options_domain: "sensor",
+			options: { display_precision: 1 }
+		});
+		const unknown = await server.call("ha_update_entity", { entity_id: "sensor.porch_temp", labels: ["Holiday"] });
+		expect(unknown.isError).toBe(true);
+		expect(textOf(unknown)).toMatch(/ha_set_label/);
+		const both = await server.call("ha_update_entity", { entity_id: "sensor.porch_temp", labels: [], add_labels: ["x"] });
+		expect(both.isError).toBe(true);
+	});
+
+	it("creates a category only when no category of that name exists", async () => {
+		const sendCommand = registryWs((command) => ({ category_id: "c_new", name: command.name }));
+		const server = buildHarness({ env: WRITE, ws: { sendCommand } });
+		const again = JSON.parse(textOf(await server.call("ha_set_category", { scope: "automation", name: "Lighting" })));
+		expect(again.already_exists).toBe(true);
+		const made = JSON.parse(textOf(await server.call("ha_set_category", { scope: "automation", name: "Heating", icon: "mdi:radiator" })));
+		expect(made.created).toBe(true);
+		expect(sendCommand).toHaveBeenLastCalledWith({
+			type: "config/category_registry/create", scope: "automation", name: "Heating", icon: "mdi:radiator"
+		});
+		await server.call("ha_delete_category", { scope: "automation", category: "Lighting" });
+		expect(sendCommand).toHaveBeenLastCalledWith({ type: "config/category_registry/delete", scope: "automation", category_id: "c_light" });
+	});
+
+	it("lists categories for every scope, and labels, without write access", async () => {
+		const sendCommand = registryWs();
+		const server = buildHarness({ ws: { sendCommand } });
+		const categories = JSON.parse(textOf(await server.call("ha_list_categories", {})));
+		expect(Object.keys(categories.categories)).toEqual(["automation", "script", "scene", "helpers"]);
+		expect(categories.categories.automation[0].name).toBe("Lighting");
+		const labels = JSON.parse(textOf(await server.call("ha_list_labels", {})));
+		expect(labels.count).toBe(2);
+	});
+
+	it("creates areas and floors, and every change needs config-write", async () => {
+		const sendCommand = registryWs((command) => ({ ...command, type: undefined }));
+		const listAreas = vi.fn(async () => [{ area_id: "kitchen", name: "Kitchen" }]);
+		const server = buildHarness({ env: WRITE, ws: { sendCommand, listAreas } });
+		const existing = JSON.parse(textOf(await server.call("ha_set_area", { name: "kitchen" })));
+		expect(existing.already_exists).toBe(true);
+		await server.call("ha_set_area", { name: "Loft", floor_id: "upstairs", labels: ["Night mode"] });
+		expect(sendCommand).toHaveBeenLastCalledWith({
+			type: "config/area_registry/create", name: "Loft", floor_id: "upstairs", labels: ["night"]
+		});
+		await server.call("ha_set_area", { area_id: "kitchen", floor_id: null });
+		expect(sendCommand).toHaveBeenLastCalledWith({ type: "config/area_registry/update", area_id: "kitchen", floor_id: null });
+		await server.call("ha_set_floor", { floor_id: "upstairs", level: 1 });
+		expect(sendCommand).toHaveBeenLastCalledWith({ type: "config/floor_registry/update", floor_id: "upstairs", level: 1 });
+
+		const writes = vi.fn();
+		const readOnly = buildHarness({ ws: { sendCommand: writes, listAreas } });
+		for (const [tool, args] of [
+			["ha_set_category", { scope: "automation", name: "x" }],
+			["ha_delete_category", { scope: "automation", category: "x" }],
+			["ha_set_label", { name: "x" }],
+			["ha_delete_label", { label: "x" }],
+			["ha_set_floor", { name: "x" }],
+			["ha_delete_floor", { floor_id: "x" }],
+			["ha_set_area", { name: "x" }],
+			["ha_delete_area", { area_id: "x" }]
+		] as const) {
+			expect((await readOnly.call(tool, args)).isError).toBe(true);
+		}
+		expect(writes).not.toHaveBeenCalled();
+	});
+
+	it("shows each automation's category and labels by name, and still lists them when the registry can't be read", async () => {
+		const getStates = vi.fn(async () => [
+			{ entity_id: "automation.porch", state: "on", attributes: { id: "p1", friendly_name: "Porch" } }
+		]);
+		const listEntities = vi.fn(async () => [
+			{ entity_id: "automation.porch", categories: { automation: "c_light" }, labels: ["night"] }
+		]);
+		const server = buildHarness({ rest: { getStates } as any, ws: { sendCommand: registryWs(), listEntities } as any });
+		const body = JSON.parse(textOf(await server.call("ha_list_automations", {})));
+		expect(body.automations[0]).toMatchObject({ category: "Lighting", labels: ["Night mode"] });
+		const bare = buildHarness({ rest: { getStates } as any, ws: {} });
+		const plain = JSON.parse(textOf(await bare.call("ha_list_automations", {})));
+		expect(plain.automations[0].id).toBe("p1");
+		expect(plain.automations[0].category).toBeUndefined();
+	});
+});
+
 describe("ha_update_device and ha_expose_entities", () => {
 	const WRITE = { HA_ALLOW_WRITE: "true", HA_ALLOW_CONFIG_WRITE: "true" };
 

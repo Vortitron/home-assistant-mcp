@@ -92,7 +92,7 @@ settings gives an AI app on Home Assistant's own server those tools too.
 | `ha_get_system_log` | **Deduplicated, structured errors** — level, logger, source, count, first/last seen. Start here. |
 | `ha_get_error_log` | Tail of the raw Home Assistant error log. |
 | `ha_get_supervisor_log` | Add-on / Core / Supervisor / host logs (HAOS or Supervised). |
-| `ha_list_media_files` / `ha_read_media_file` | Read-only look into `/media`: a saved camera snapshot comes back as an image (needs `ha:files`, and Vome add-on 0.3.66 / integration 0.9.51 on the home). |
+| `ha_list_media_files` / `ha_read_media_file` | Read-only look into `/media` and any folder `media_dirs` names (reached by its name, e.g. `frontpath/…`): a saved camera snapshot comes back as an image. Listing takes the same `glob`, `sort` and paging as `ha_list_config_files` (needs `ha:files`, and Vome add-on 0.3.66 / integration 0.9.51 on the home). |
 | `ha_camera_image` | A camera's current still, as an image the agent can see. Via VomeHome the key needs Cameras ticked. |
 | `ha_camera_frame` | A camera still decoded and shrunk to a small grid of RGB pixels, for clients that draw pictures in text. |
 | `ha_view_snapshot` | Everything a dashboard view shows in one call: states, rendered templates, history in few points, camera frames. For dashboard clients. |
@@ -119,12 +119,12 @@ settings gives an AI app on Home Assistant's own server those tools too.
 | `ha_set_log_level` | Change logging for one integration at runtime (only needs `HA_ALLOW_WRITE`). |
 | `ha_set_automation` | Create or update an automation (also needs `HA_ALLOW_CONFIG_WRITE`). |
 | `ha_set_helper` | Create or update a helper — no `configuration.yaml`, no restart. |
-| `ha_read_config_file` | Read a file under the config directory — text by default, or `encoding: 'base64'` for a binary asset (needs `ha:files`). |
+| `ha_read_config_file` | Read a file under the config directory: text by default, or `encoding: 'base64'` for a binary asset. A JPEG, PNG, GIF or WebP comes back as an image (needs `ha:files`). |
 | `ha_write_config_file` | Replace a file under the config directory — text by default, or `encoding: 'base64'` for a binary asset; checks the config and restores the file if it fails (needs `ha:files`). |
 | `ha_upload_file` | Copy a file already on disk (a web page, an image, a package) into the config directory: read from the MCP server's own filesystem, sent as text or base64 as it needs, at most 2 MiB, written and checked like `ha_write_config_file`. On the hosted MCP, which can't see your files, it reads nothing and answers with a one-line `curl` to a link that writes that one path for 15 minutes and needs no key (needs `ha:files`). |
 | `ha_delete_config_file` | Delete one file under the config directory. Never a directory, and never `configuration.yaml`, `secrets.yaml` or Home Assistant's database. Names its target home like a write (needs `ha:files`, and Vome add-on 0.3.55 / integration 0.9.39 on the home). |
 | `ha_edit_config_file` | Change part of a text file in place: exact find-and-replace edits that must each match once, then the same check-and-restore as a write. For a three-line change to a large file (needs `ha:files`). |
-| `ha_list_config_files` | List a directory under the config directory, folders first: `glob` filters by name (`*.yaml`) or path (`**/*.html`), `offset`/`limit` page (default 200), and the reply gives `total_entries`, `total_bytes` (this folder's own files, not subfolders) and `truncated` when the home stopped at its 500-entry cap (needs `ha:files`). |
+| `ha_list_config_files` | List a directory under the config directory: `glob` filters by name (`*.yaml`) or path (`**/*.html`), `sort` is `name` (folders first, the default), `newest` or `oldest`, and `offset`/`limit` page (default 200). On Vome 0.3.87 or later the home applies all of that to the whole folder, so `sort: newest` finds today's snapshot among thousands; an older home lists its first 500 by name and the reply says so. Each entry has its `modified` time (needs `ha:files`). |
 | `ha_move_config_file` | Move or rename one file under the config directory, creating folders on the way; never overwrites unless asked. Names its target home like a write (needs `ha:files`, and Vome add-on 0.3.66 / integration 0.9.51). |
 | `ha_delete_helper` | Delete a stored helper. Refuses when the id looks shared with a `configuration.yaml` helper, because Home Assistant would take that entity down with it. |
 | `ha_delete_automation` | Delete an automation (also needs `HA_ALLOW_CONFIG_WRITE`). |

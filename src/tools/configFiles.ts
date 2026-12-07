@@ -8,7 +8,13 @@ import { evaluateConfigWrite } from "../safety.js";
 import { HaApiError, HaRestartingError } from "../ha/restClient.js";
 import { explainRestart } from "../ha/restart.js";
 import { errorResult, jsonResult, runTool, textResult, type ToolContext } from "./helpers.js";
-import { COMPONENT_MAX_ENTRIES, DEFAULT_LIST_LIMIT, shapeListing, type ComponentListing } from "./configListing.js";
+import {
+	COMPONENT_MAX_ENTRIES,
+	DEFAULT_LIST_LIMIT,
+	listingQuery,
+	shapeHomeListing,
+	type ComponentListing
+} from "./configListing.js";
 import { refuseWrongHome } from "./instanceStamp.js";
 import { userAgent } from "../version.js";
 import { rateLimitedMessage } from "../rateLimit.js";
@@ -461,6 +467,51 @@ export function hostedUploadMessage(apiUrl: string, instanceId: string, path: st
 	].join("\n");
 }
 
+/** The listing arguments both folder tools take; the home applies them to the whole folder. */
+function listingArgs() {
+	return {
+		glob: z
+			.string()
+			.max(200)
+			.optional()
+			.describe(
+				"Only entries matching this pattern, case-insensitive. Without a '/' it matches the name " +
+					"('*.yaml', 'web-2026-12-07*'); with one, the path ('**/*.html'). Supports * ? ** and {a,b}. " +
+					"Applies to this folder's entries only; it does not search subfolders."
+			),
+		sort: z
+			.enum(["name", "newest", "oldest"])
+			.optional()
+			.describe(
+				"'name' (default): folders first, then A-Z. 'newest' or 'oldest': by last-modified time, " +
+					"for finding the latest snapshot or log. Each entry carries its 'modified' time."
+			),
+		offset: z
+			.number()
+			.int()
+			.min(0)
+			.optional()
+			.describe("Skip this many (matching) entries; use next_offset from the previous reply."),
+		limit: z
+			.number()
+			.int()
+			.positive()
+			.max(COMPONENT_MAX_ENTRIES)
+			.optional()
+			.describe(`Entries to return (default ${DEFAULT_LIST_LIMIT}, at most ${COMPONENT_MAX_ENTRIES}).`)
+	};
+}
+
+/** An image file as something the caller can look at, with its path beside it. */
+function imageResult(data: string, mimeType: string, path: string): CallToolResult {
+	return {
+		content: [
+			{ type: "image" as const, data, mimeType },
+			{ type: "text" as const, text: path }
+		]
+	};
+}
+
 export function registerConfigFileTools(server: McpServer, ctx: ToolContext): void {
 	server.registerTool(
 		"ha_list_config_files",
@@ -470,9 +521,11 @@ export function registerConfigFileTools(server: McpServer, ctx: ToolContext): vo
 				"List a directory under Home Assistant's config directory. Omit 'path' for the root, " +
 				"where configuration.yaml lives. One folder at a time, folders first: the reply gives " +
 				"total_entries, total_bytes (this folder's own files; subfolders are not counted) and " +
-				"pages with offset/limit. 'glob' filters by name ('*.yaml') or path ('www/**/*.js').\n\n" +
-				"The home lists at most 500 entries of one folder; when it stops there the reply says " +
-				"truncated: true, and the way to see the rest is to list a subfolder.\n\n" +
+				"pages with offset/limit.\n\n" +
+				"'glob' and sort='newest' apply to the whole folder before it is paged, so in a folder " +
+				"of thousands of snapshots, sort='newest' with limit=10 gives the ten latest. (A home on " +
+				"a Vome app older than 0.3.87 lists only its first 500 entries by name, and the reply " +
+				"says so.)\n\n" +
 				"Requires the ha:files scope, which covers reads as well as writes because these files " +
 				"hold credentials. Home Assistant's internal .storage is never listed.",
 			inputSchema: {
@@ -480,35 +533,17 @@ export function registerConfigFileTools(server: McpServer, ctx: ToolContext): vo
 					.string()
 					.optional()
 					.describe("Directory relative to the config root, e.g. 'packages'. Omit for the root."),
-				glob: z
-					.string()
-					.optional()
-					.describe(
-						"Only entries matching this pattern, case-insensitive. Without a '/' it matches the name " +
-							"('*.yaml', 'automations*'); with one, the path ('**/*.html'). Supports * ? ** and {a,b}. " +
-							"Applies to this folder's entries only; it does not search subfolders."
-					),
-				offset: z
-					.number()
-					.int()
-					.min(0)
-					.optional()
-					.describe("Skip this many (matching) entries; use next_offset from the previous reply."),
-				limit: z
-					.number()
-					.int()
-					.positive()
-					.max(COMPONENT_MAX_ENTRIES)
-					.optional()
-					.describe(`Entries to return (default ${DEFAULT_LIST_LIMIT}).`)
+				...listingArgs()
 			},
 			annotations: { readOnlyHint: true, openWorldHint: true }
 		},
-		async ({ path, glob, offset, limit }) =>
+		async ({ path, glob, sort, offset, limit }) =>
 			runTool(ctx.logger, "ha_list_config_files", async () => {
-				const query = `?path=${encodeURIComponent(path ?? "")}`;
-				const listing = await filesRequest<ComponentListing>(ctx, `/list${query}`, { method: "GET" });
-				return jsonResult(shapeListing(listing, path ?? "", { glob, offset, limit }));
+				const options = { glob, sort, offset, limit };
+				const listing = await filesRequest<ComponentListing>(ctx, `/list${listingQuery(path, options)}`, {
+					method: "GET"
+				});
+				return jsonResult(shapeHomeListing(listing, path ?? "", options));
 			})
 	);
 
@@ -519,7 +554,8 @@ export function registerConfigFileTools(server: McpServer, ctx: ToolContext): vo
 			description:
 				"Read a file under Home Assistant's config directory — configuration.yaml, a package, an " +
 				"included YAML file, or (with encoding='base64') a packaged binary asset such as an icon " +
-				"or a data file a custom integration ships.\n\n" +
+				"or a data file a custom integration ships. A JPEG, PNG, GIF or WebP comes back as an " +
+				"image you can look at (a snapshot saved under /config, say), whatever the encoding.\n\n" +
 				"Read this before writing it: ha_write_config_file replaces the whole file, so the way " +
 				"to add a section is read, append, write back. Requires the ha:files scope.",
 			inputSchema: {
@@ -536,12 +572,16 @@ export function registerConfigFileTools(server: McpServer, ctx: ToolContext): vo
 		},
 		async ({ path, encoding }) =>
 			runTool(ctx.logger, "ha_read_config_file", async () => {
-				const fileEncoding: FileEncoding = encoding ?? "utf8";
+				const imageType = imageTypeFor(path);
+				const fileEncoding: FileEncoding = imageType ? "base64" : encoding ?? "utf8";
 				const result = await filesRequest<{ content?: string; encoding?: string }>(
 					ctx,
 					`/read?path=${encodeURIComponent(path)}&encoding=${fileEncoding}`,
 					{ method: "GET" }
 				);
+				if (imageType) {
+					return imageResult(result?.content ?? "", imageType, path);
+				}
 				if (fileEncoding === "base64") {
 					return jsonResult({ path, encoding: "base64", content: result?.content ?? "" });
 				}
@@ -866,20 +906,33 @@ export function registerConfigFileTools(server: McpServer, ctx: ToolContext): vo
 		{
 			title: "List media files",
 			description:
-				"List a folder in Home Assistant's media directory (/media) — camera snapshots saved by " +
-				"camera.snapshot, recordings, TTS output, anything shown under Media → My media. Read-only. " +
-				"Omit 'path' for the root. Requires the ha:files scope.",
+				"List a folder in Home Assistant's media: camera snapshots saved by camera.snapshot, " +
+				"recordings, TTS output, anything under Media → My media. Folders that media_dirs in " +
+				"configuration.yaml names (frontpath: /config/frontpath_snapshots, say) are listed at the " +
+				"root by that name and reached as '<name>/...', e.g. path='frontpath'. Read-only.\n\n" +
+				"'glob' and sort='newest' apply to the whole folder before it is paged, so sort='newest' " +
+				"with limit=10 gives the ten latest snapshots however many there are. Requires the " +
+				"ha:files scope.",
 			inputSchema: {
-				path: z.string().optional().describe("Folder relative to /media, e.g. 'snapshots'. Omit for the root.")
+				path: z
+					.string()
+					.optional()
+					.describe("Folder relative to /media, or a media_dirs name such as 'frontpath'. Omit for the root."),
+				...listingArgs()
 			},
 			annotations: { readOnlyHint: true, openWorldHint: true }
 		},
-		async ({ path }) =>
+		async ({ path, glob, sort, offset, limit }) =>
 			runTool(ctx.logger, "ha_list_media_files", async () => {
+				const options = { glob, sort, offset, limit };
 				try {
-					return jsonResult(
-						await filesRequest(ctx, `/list?path=${encodeURIComponent(path ?? "")}`, { method: "GET" }, "media")
+					const listing = await filesRequest<ComponentListing>(
+						ctx,
+						`/list${listingQuery(path, options)}`,
+						{ method: "GET" },
+						"media"
 					);
+					return jsonResult(shapeHomeListing(listing, path ?? "", options));
 				} catch (error) {
 					return mediaError(error);
 				}
@@ -891,12 +944,18 @@ export function registerConfigFileTools(server: McpServer, ctx: ToolContext): vo
 		{
 			title: "Read a media file",
 			description:
-				"Read one file from Home Assistant's media directory (/media). A JPEG, PNG, GIF or WebP " +
+				"Read one file from Home Assistant's media: /media, or a folder media_dirs names, reached " +
+				"by that name ('frontpath/<file>' for frontpath: /config/frontpath_snapshots). A JPEG, PNG, GIF or WebP " +
 				"comes back as an image you can look at — a snapshot an automation saved with " +
 				"camera.snapshot, say. Other files come back as text, or as base64 with encoding='base64'. " +
 				"Read-only, and limited to a few megabytes (no video). Requires the ha:files scope.",
 			inputSchema: {
-				path: z.string().describe("File relative to /media, e.g. 'snapshots/front_door.jpg'."),
+				path: z
+					.string()
+					.describe(
+						"File relative to /media, e.g. 'snapshots/front_door.jpg', or under a media_dirs name, " +
+							"e.g. 'frontpath/2026-12-07_0800.jpg'. ha_list_media_files with sort='newest' finds the latest."
+					),
 				encoding: z
 					.enum(["utf8", "base64"])
 					.optional()
@@ -921,12 +980,7 @@ export function registerConfigFileTools(server: McpServer, ctx: ToolContext): vo
 				}
 				const content = result?.content ?? "";
 				if (imageType) {
-					return {
-						content: [
-							{ type: "image" as const, data: content, mimeType: imageType },
-							{ type: "text" as const, text: `/media/${path}` }
-						]
-					};
+					return imageResult(content, imageType, path);
 				}
 				if (fileEncoding === "base64") {
 					return jsonResult({ path, encoding: "base64", content });

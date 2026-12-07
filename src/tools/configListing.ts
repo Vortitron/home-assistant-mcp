@@ -3,11 +3,13 @@
  * a glob filter, paging, totals, and a plain statement of what the listing
  * cannot tell you.
  *
- * The component (`relay_client.py` `_list_dir` in VomeSync) returns one
- * directory, folders first then files A–Z, and stops at 500 entries with
- * `truncated: true`. It takes nothing but `?path=`, so everything here works
- * on what that one listing returned: it cannot page past the 500th entry or
- * size a subfolder. Those would need the component to change.
+ * Since Vome 0.3.87 (integration 0.9.71) the component (`file_ops.list_dir`
+ * in VomeSync) takes glob, sort, offset and limit and applies them to the
+ * whole folder before it cuts a page; `shapeHomeListing` passes that page on.
+ * An older component takes nothing but `?path=` and stops at the first 500
+ * entries, folders first then A–Z, with `truncated: true`. `shapeListing`
+ * works on what that one listing returned: it cannot see past the 500th
+ * entry or size a subfolder.
  */
 
 export interface ListingEntry {
@@ -139,5 +141,78 @@ export function shapeListing(listing: ComponentListing, requestedPath: string, o
 		...(nextOffset < matched.length ? { next_offset: nextOffset } : {}),
 		note: notes.join(" "),
 		entries: page
+	};
+}
+
+export type ListingSort = "name" | "newest" | "oldest";
+
+export interface HomeListingOptions extends ListingOptions {
+	sort?: ListingSort;
+}
+
+/** The query string a listing call sends: the home applies all of it on Vome 0.3.87+. */
+export function listingQuery(path: string | undefined, options: HomeListingOptions): string {
+	const params = new URLSearchParams({ path: path ?? "" });
+	const glob = options.glob?.trim();
+	if (glob) params.set("glob", glob);
+	if (options.sort && options.sort !== "name") params.set("sort", options.sort);
+	if (options.offset) params.set("offset", String(options.offset));
+	params.set("limit", String(options.limit ?? DEFAULT_LIST_LIMIT));
+	return `?${params.toString()}`;
+}
+
+const COMPONENT_TOO_OLD_TO_SORT =
+	"This home's Vome component cannot sort or filter a whole folder yet, so this was worked out from the first " +
+	`${COMPONENT_MAX_ENTRIES} entries by name only. Update the Vome app to 0.3.87 or later (or the Vome ` +
+	"integration to 0.9.71 or later), then list again.";
+
+/**
+ * Shape a listing whichever component answered.
+ *
+ * A component from Vome 0.3.87 (integration 0.9.71) filters, sorts and pages
+ * the whole folder itself and says so with `total_entries`; its page is
+ * passed on as it is. An older one ignores those arguments and returns its
+ * first 500 by name, which is shaped here as before, with a note when that
+ * cannot answer what was asked.
+ */
+export function shapeHomeListing(
+	listing: ComponentListing,
+	requestedPath: string,
+	options: HomeListingOptions
+): Record<string, unknown> {
+	if (typeof listing?.total_entries !== "number") {
+		const shaped = shapeListing(listing, requestedPath, options);
+		const sortAsked = options.sort !== undefined && options.sort !== "name";
+		if (sortAsked || (listing?.truncated === true && options.glob?.trim())) {
+			shaped.note = `${COMPONENT_TOO_OLD_TO_SORT} ${String(shaped.note ?? "")}`.trim();
+		}
+		return shaped;
+	}
+	const entries = Array.isArray(listing.entries) ? listing.entries : [];
+	const total = listing.total_entries;
+	const offset = typeof listing.offset === "number" ? listing.offset : options.offset ?? 0;
+	const nextOffset = typeof listing.next_offset === "number" ? listing.next_offset : undefined;
+	const glob = options.glob?.trim() || undefined;
+	const notes: string[] = [];
+	if (glob) {
+		notes.push(
+			total === 0
+				? `Nothing in this folder matches '${glob}'. The glob applies to this one folder; it does not search subfolders.`
+				: `total_entries and total_bytes count only what matches '${glob}'.`
+		);
+	}
+	if (typeof listing.note === "string") notes.push(listing.note);
+	return {
+		path: typeof listing.path === "string" ? listing.path : requestedPath,
+		sort: typeof listing.sort === "string" ? listing.sort : options.sort ?? "name",
+		...(glob ? { glob } : {}),
+		total_entries: total,
+		total_bytes: typeof listing.total_bytes === "number" ? listing.total_bytes : null,
+		offset,
+		returned: entries.length,
+		has_more: nextOffset !== undefined,
+		...(nextOffset !== undefined ? { next_offset: nextOffset } : {}),
+		...(notes.length ? { note: notes.join(" ") } : {}),
+		entries
 	};
 }

@@ -1444,7 +1444,9 @@ describe("ha_list_config_files paging and totals", () => {
 		const server = buildHarness({ env: BROKERED });
 
 		const body = jsonOf(await server.call("ha_list_config_files", { glob: "f1*.yaml", offset: 10, limit: 5 }));
-		expect(String((fetchMock.mock.calls[0] as unknown[])[0])).toMatch(/\/ha\/files\/list\?path=$/);
+		expect(String((fetchMock.mock.calls[0] as unknown[])[0])).toMatch(
+			/\/ha\/files\/list\?path=&glob=f1\*\.yaml&offset=10&limit=5$/
+		);
 		expect(body.total_entries).toBe(500);
 		expect(body.total_bytes).toBe(998);
 		expect(body.truncated).toBe(true);
@@ -1452,6 +1454,42 @@ describe("ha_list_config_files paging and totals", () => {
 		expect(body.matched).toBe(111); // f1, f10-f19, f100-f199
 		expect(body.entries).toHaveLength(5);
 		expect(body.next_offset).toBe(15);
+		// An old component cannot have filtered the whole folder, and says how to fix that.
+		expect(body.note).toMatch(/0\.3\.87/);
+		vi.unstubAllGlobals();
+	});
+
+	it("passes on a page the home filtered and sorted itself", async () => {
+		// GamlaBio, 7 Dec 2026: thousands of snapshots, and today's were never in the first 500.
+		const reply = {
+			path: "frontpath_snapshots",
+			entries: [{ name: "web-9999.jpg", path: "frontpath_snapshots/web-9999.jpg", is_dir: false, size: 3, modified: "2026-12-07T08:00:00Z" }],
+			truncated: true,
+			total_entries: 4800,
+			total_bytes: 14400,
+			offset: 0,
+			next_offset: 1,
+			sort: "newest"
+		};
+		const fetchMock = vi.fn(async () => new Response(JSON.stringify(reply), { status: 200 }));
+		vi.stubGlobal("fetch", fetchMock);
+		const server = buildHarness({ env: BROKERED });
+
+		const body = jsonOf(
+			await server.call("ha_list_config_files", { path: "frontpath_snapshots", sort: "newest", limit: 1 })
+		);
+		expect(String((fetchMock.mock.calls[0] as unknown[])[0])).toContain(
+			"/ha/files/list?path=frontpath_snapshots&sort=newest&limit=1"
+		);
+		expect(body).toMatchObject({ sort: "newest", total_entries: 4800, returned: 1, has_more: true, next_offset: 1 });
+		expect((body.entries as Array<{ modified: string }>)[0]?.modified).toBe("2026-12-07T08:00:00Z");
+		expect(body.note).toBeUndefined();
+
+		// The media folders take the same arguments.
+		await server.call("ha_list_media_files", { path: "frontpath", glob: "web-*", sort: "newest" });
+		expect(String((fetchMock.mock.calls[1] as unknown[])[0])).toContain(
+			"/ha/media/list?path=frontpath&glob=web-*&sort=newest&limit=200"
+		);
 		vi.unstubAllGlobals();
 	});
 });
@@ -1724,6 +1762,21 @@ describe("binary config files", () => {
 			await server.call("ha_read_config_file", { path: "assets/pack.bin", encoding: "base64" })
 		);
 		expect(body).toEqual({ path: "assets/pack.bin", encoding: "base64", content: "AAECAw==" });
+	});
+
+	it("returns an image file as an image, whatever encoding was asked for", async () => {
+		const urls: string[] = [];
+		vi.stubGlobal("fetch", vi.fn(async (input: unknown) => {
+			urls.push(String(input));
+			return new Response(JSON.stringify({ content: "aGVsbG8=", encoding: "base64" }), { status: 200 });
+		}));
+		const server = buildHarness({ env: BROKERED });
+		for (const encoding of [undefined, "utf8", "base64"] as const) {
+			const result = await server.call("ha_read_config_file", { path: "frontpath_snapshots/a.JPG", encoding });
+			expect(result.content[0]).toEqual({ type: "image", data: "aGVsbG8=", mimeType: "image/jpeg" });
+			expect(result.content[1]).toEqual({ type: "text", text: "frontpath_snapshots/a.JPG" });
+		}
+		expect(urls.every((url) => url.endsWith("encoding=base64"))).toBe(true);
 	});
 
 	it("defaults to utf8 and returns plain text, unaffected by the encoding param", async () => {

@@ -2,7 +2,13 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { evaluateConfigWrite } from "../safety.js";
 import { errorResult, jsonResult, runTool, type ToolContext } from "./helpers.js";
-import { CATEGORY_SCOPES, categoryScopeFor, resolveCategoryId, resolveLabelIds } from "./organisation.js";
+import {
+	CATEGORY_SCOPES,
+	categoryScopeFor,
+	createOrganisationResolver,
+	resolveLabelIds,
+	type OrganisationResolver
+} from "./organisation.js";
 
 /**
  * Changing the entity registry, and asking a Matter device to describe
@@ -24,6 +30,163 @@ function refuse(ctx: ToolContext) {
 	return decision.allowed ? null : errorResult(`Refused: ${decision.reason}`);
 }
 
+const MAX_BULK = 200;
+// Each update is one broker round trip on a hosted home; a few at a time keeps
+// a 200-entity call well inside a client's tool timeout without flooding it.
+const BULK_CONCURRENCY = 4;
+
+/** What ha_update_entity and ha_update_entities both accept for one entity. */
+interface EntityChanges {
+	name?: string | null;
+	new_entity_id?: string;
+	area_id?: string | null;
+	icon?: string | null;
+	category?: string | null;
+	category_scope?: (typeof CATEGORY_SCOPES)[number];
+	labels?: string[];
+	add_labels?: string[];
+	remove_labels?: string[];
+	aliases?: string[];
+	device_class?: string | null;
+	options?: Record<string, unknown>;
+	options_domain?: string;
+	disabled?: boolean;
+	hidden?: boolean;
+}
+
+interface CurrentEntry {
+	labels?: string[];
+	options?: Record<string, Record<string, unknown> | null>;
+}
+
+const BULK_FIELDS = {
+	area_id: z.string().nullable().optional().describe("Area id from ha_list_areas; null removes it."),
+	icon: z.string().nullable().optional().describe("e.g. 'mdi:radiator'; null resets it."),
+	category: z
+		.string()
+		.min(1)
+		.nullable()
+		.optional()
+		.describe("Category name or id; null takes it out of its category."),
+	category_scope: z
+		.enum(CATEGORY_SCOPES)
+		.optional()
+		.describe(
+			"Which list's categories: worked out for automation, script, scene and input_*/counter/timer/" +
+				"schedule; pass 'helpers' for other helpers (template, group, utility_meter …)."
+		),
+	labels: z.array(z.string()).optional().describe("Label names or ids; replaces all its labels."),
+	add_labels: z.array(z.string()).optional().describe("Label names or ids to add, keeping the rest."),
+	remove_labels: z.array(z.string()).optional().describe("Label names or ids to take off."),
+	disabled: z.boolean().optional().describe("true disables it (by the user); false enables it again."),
+	hidden: z.boolean().optional().describe("true hides it (by the user); false shows it again.")
+};
+
+/**
+ * The entity_registry/update command for one entity, or why not. ``current``
+ * is what the entity has now, needed for add/remove labels and options.
+ */
+async function buildEntityUpdate(
+	resolver: OrganisationResolver,
+	entity_id: string,
+	changes: EntityChanges,
+	current: CurrentEntry | undefined
+): Promise<{ command: Record<string, unknown> } | { error: string }> {
+	if (changes.labels !== undefined && (changes.add_labels !== undefined || changes.remove_labels !== undefined)) {
+		return { error: "Pass labels (to replace them all) or add_labels/remove_labels, not both." };
+	}
+	const command: Record<string, unknown> = { type: "config/entity_registry/update", entity_id };
+	if (changes.name !== undefined) command.name = changes.name;
+	if (changes.new_entity_id !== undefined) command.new_entity_id = changes.new_entity_id;
+	if (changes.area_id !== undefined) command.area_id = changes.area_id;
+	if (changes.icon !== undefined) command.icon = changes.icon;
+	if (changes.aliases !== undefined) command.aliases = changes.aliases;
+	if (changes.device_class !== undefined) command.device_class = changes.device_class;
+	if (changes.disabled !== undefined) command.disabled_by = changes.disabled ? "user" : null;
+	if (changes.hidden !== undefined) command.hidden_by = changes.hidden ? "user" : null;
+
+	if (changes.category !== undefined) {
+		const scope = changes.category_scope ?? categoryScopeFor(entity_id);
+		if (!scope) {
+			return {
+				error:
+					`Pass category_scope: ${entity_id.split(".")[0]} entities have no category list of their own. ` +
+					"Use 'helpers' if it is a helper (Settings → Helpers); other entities cannot be categorised, " +
+					"so use labels for them."
+			};
+		}
+		if (changes.category === null) {
+			command.categories = { [scope]: null };
+		} else {
+			const resolved = await resolver.categoryId(scope, changes.category);
+			if ("error" in resolved) return resolved;
+			command.categories = { [scope]: resolved.id };
+		}
+	}
+
+	if (changes.labels !== undefined) {
+		const resolved = await resolver.labelIds(changes.labels);
+		if ("error" in resolved) return resolved;
+		command.labels = resolved.ids;
+	} else if (changes.add_labels !== undefined || changes.remove_labels !== undefined) {
+		const added = await resolver.labelIds(changes.add_labels ?? []);
+		if ("error" in added) return added;
+		const removed = await resolver.labelIds(changes.remove_labels ?? []);
+		if ("error" in removed) return removed;
+		const next = new Set([...(current?.labels ?? []), ...added.ids]);
+		for (const id of removed.ids) next.delete(id);
+		command.labels = [...next];
+	}
+
+	if (changes.options !== undefined) {
+		const domain = changes.options_domain ?? entity_id.split(".")[0] ?? "";
+		const merged: Record<string, unknown> = { ...(current?.options?.[domain] ?? {}) };
+		for (const [key, value] of Object.entries(changes.options)) {
+			if (value === null) delete merged[key];
+			else merged[key] = value;
+		}
+		command.options_domain = domain;
+		command.options = merged;
+	}
+
+	if (Object.keys(command).length === 2) {
+		return {
+			error:
+				"Nothing to change: pass at least one of name, new_entity_id, area_id, icon, category, labels, " +
+				"add_labels, remove_labels, aliases, device_class, options, disabled, hidden."
+		};
+	}
+	return { command };
+}
+
+/**
+ * What an update says back: the fields this tool sets, not the whole
+ * registry entry. The full entry ran to about 1 KB (capabilities, ids,
+ * timestamps, original_*), and an agent organising 131 automations paid that
+ * 131 times (Dec 2026 feedback).
+ */
+function compactUpdateResult(result: { entity_entry?: Record<string, unknown> } & Record<string, unknown>) {
+	const entry = result?.entity_entry ?? {};
+	const keep = [
+		"entity_id",
+		"name",
+		"area_id",
+		"icon",
+		"categories",
+		"labels",
+		"aliases",
+		"device_class",
+		"disabled_by",
+		"hidden_by",
+		"options"
+	];
+	const compact: Record<string, unknown> = { updated: true };
+	for (const key of keep) if (key in entry) compact[key] = entry[key];
+	if (result?.require_restart) compact.require_restart = true;
+	if (result?.reload_delay !== undefined) compact.reload_delay = result.reload_delay;
+	return compact;
+}
+
 export function registerRegistryEditTools(server: McpServer, ctx: ToolContext): void {
 	server.registerTool(
 		"ha_update_entity",
@@ -39,7 +202,8 @@ export function registerRegistryEditTools(server: McpServer, ctx: ToolContext): 
 				"into the entity's options for its domain, e.g. {display_precision: 1} or {unit_of_measurement: " +
 				"'kWh'} on a sensor; null for a key removes it. Renaming the entity_id does not update " +
 				"automations, scripts or dashboards that use the old one, so check those first. Disabling stops " +
-				"the entity being created at all; hiding only keeps it off auto-generated dashboards. Requires " +
+				"the entity being created at all; hiding only keeps it off auto-generated dashboards. For many " +
+				"entities at once (categorising every automation), use ha_update_entities. Requires " +
 				"HA_ALLOW_CONFIG_WRITE (ha:config).",
 			inputSchema: {
 				entity_id: z.string().regex(ENTITY_ID).describe("The entity to change, e.g. 'sensor.kitchen_temp'."),
@@ -84,85 +248,123 @@ export function registerRegistryEditTools(server: McpServer, ctx: ToolContext): 
 		},
 		async (args) =>
 			runTool(ctx.logger, "ha_update_entity", async () => {
-				const { entity_id, name, new_entity_id, area_id, icon, disabled, hidden } = args;
 				const refusal = refuse(ctx);
 				if (refusal) return refusal;
-				if (new_entity_id && new_entity_id.split(".")[0] !== entity_id.split(".")[0]) {
+				const { entity_id } = args;
+				if (args.new_entity_id && args.new_entity_id.split(".")[0] !== entity_id.split(".")[0]) {
 					return errorResult("Refused: new_entity_id must stay in the same domain as entity_id.");
 				}
-				if (args.labels !== undefined && (args.add_labels !== undefined || args.remove_labels !== undefined)) {
-					return errorResult("Pass labels (to replace them all) or add_labels/remove_labels, not both.");
-				}
-				const command: Record<string, unknown> = { type: "config/entity_registry/update", entity_id };
-				if (name !== undefined) command.name = name;
-				if (new_entity_id !== undefined) command.new_entity_id = new_entity_id;
-				if (area_id !== undefined) command.area_id = area_id;
-				if (icon !== undefined) command.icon = icon;
-				if (args.aliases !== undefined) command.aliases = args.aliases;
-				if (args.device_class !== undefined) command.device_class = args.device_class;
-				if (disabled !== undefined) command.disabled_by = disabled ? "user" : null;
-				if (hidden !== undefined) command.hidden_by = hidden ? "user" : null;
-
-				if (args.category !== undefined) {
-					const scope = args.category_scope ?? categoryScopeFor(entity_id);
-					if (!scope) {
-						return errorResult(
-							`Pass category_scope: ${entity_id.split(".")[0]} entities have no category list of their own. ` +
-								"Use 'helpers' if it is a helper (Settings → Helpers); other entities cannot be categorised, " +
-								"so use labels for them."
-						);
-					}
-					if (args.category === null) {
-						command.categories = { [scope]: null };
-					} else {
-						const resolved = await resolveCategoryId(ctx.ws, scope, args.category);
-						if ("error" in resolved) return errorResult(resolved.error);
-						command.categories = { [scope]: resolved.id };
-					}
-				}
-
+				const resolver = createOrganisationResolver(ctx.ws);
 				// add/remove and options are changes to what is there now, so read it first.
 				const needsCurrent = args.add_labels !== undefined || args.remove_labels !== undefined || args.options !== undefined;
 				const current = needsCurrent
-					? await ctx.ws.sendCommand<{ labels?: string[]; options?: Record<string, Record<string, unknown> | null> }>({
-							type: "config/entity_registry/get",
-							entity_id
-						})
+					? await ctx.ws.sendCommand<CurrentEntry>({ type: "config/entity_registry/get", entity_id })
 					: undefined;
+				const built = await buildEntityUpdate(resolver, entity_id, args, current);
+				if ("error" in built) return errorResult(built.error);
+				const result = await ctx.ws.sendCommand<{ entity_entry?: Record<string, unknown> } & Record<string, unknown>>(
+					built.command
+				);
+				return jsonResult(compactUpdateResult(result));
+			})
+	);
 
-				if (args.labels !== undefined) {
-					const resolved = await resolveLabelIds(ctx.ws, args.labels);
-					if ("error" in resolved) return errorResult(resolved.error);
-					command.labels = resolved.ids;
-				} else if (args.add_labels !== undefined || args.remove_labels !== undefined) {
-					const added = await resolveLabelIds(ctx.ws, args.add_labels ?? []);
-					if ("error" in added) return errorResult(added.error);
-					const removed = await resolveLabelIds(ctx.ws, args.remove_labels ?? []);
-					if ("error" in removed) return errorResult(removed.error);
-					const next = new Set([...(current?.labels ?? []), ...added.ids]);
-					for (const id of removed.ids) next.delete(id);
-					command.labels = [...next];
-				}
-
-				if (args.options !== undefined) {
-					const domain = args.options_domain ?? entity_id.split(".")[0] ?? "";
-					const merged: Record<string, unknown> = { ...(current?.options?.[domain] ?? {}) };
-					for (const [key, value] of Object.entries(args.options)) {
-						if (value === null) delete merged[key];
-						else merged[key] = value;
-					}
-					command.options_domain = domain;
-					command.options = merged;
-				}
-
-				if (Object.keys(command).length === 2) {
+	server.registerTool(
+		"ha_update_entities",
+		{
+			title: "Categorise, label, move or hide many entities at once",
+			description:
+				"The bulk form of ha_update_entity, for organising a home: one call instead of one per entity. " +
+				"'updates' is a list of groups, each a set of entity_ids and the change to make to all of them: " +
+				"category (name or id), labels / add_labels / remove_labels, area_id, icon, hidden or disabled. " +
+				"E.g. [{entity_ids: [automation.a, automation.b], category: 'Lighting'}, {entity_ids: " +
+				"[automation.c], category: 'Heating', add_labels: ['Winter']}]. Everything is checked before " +
+				"anything is written: an unknown category or label, or an entity not in the registry, and nothing " +
+				"changes. An entity may appear in only one group. At most 200 entities per call. Replies with " +
+				"counts and any failures, not each entity. Renames, entity_id changes, aliases and options stay " +
+				"with ha_update_entity. Requires HA_ALLOW_CONFIG_WRITE (ha:config).",
+			inputSchema: {
+				updates: z
+					.array(
+						z.object({
+							entity_ids: z.array(z.string().regex(ENTITY_ID)).min(1).describe("The entities this change is for."),
+							...BULK_FIELDS
+						})
+					)
+					.min(1)
+					.describe("Groups of entities and the change for each group.")
+			},
+			annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }
+		},
+		async ({ updates }) =>
+			runTool(ctx.logger, "ha_update_entities", async () => {
+				const refusal = refuse(ctx);
+				if (refusal) return refusal;
+				const all = updates.flatMap((group) => group.entity_ids);
+				if (all.length > MAX_BULK) {
 					return errorResult(
-						"Nothing to change: pass at least one of name, new_entity_id, area_id, icon, category, labels, " +
-							"add_labels, remove_labels, aliases, device_class, options, disabled, hidden."
+						`Refused: ${all.length} entities in one call; the most is ${MAX_BULK}. Split it into several calls.`
 					);
 				}
-				const result = await ctx.ws.sendCommand<Record<string, unknown>>(command);
-				return jsonResult({ updated: true, ...result });
+				const seen = new Set<string>();
+				const twice = new Set<string>();
+				for (const id of all) (seen.has(id) ? twice : seen).add(id);
+				if (twice.size > 0) {
+					return errorResult(
+						`Nothing changed: ${[...twice].join(", ")} appear${twice.size === 1 ? "s" : ""} in more than one group. ` +
+							"Put each entity in one group, with everything it needs."
+					);
+				}
+				// One registry read: it says which entities exist, and what labels each has now.
+				const registry = new Map((await ctx.ws.listEntities()).map((entry) => [entry.entity_id, entry]));
+				const missing = all.filter((id) => !registry.has(id));
+				if (missing.length > 0) {
+					return errorResult(
+						`Nothing changed: not in the entity registry: ${missing.join(", ")}. An entity without a unique id ` +
+							"(an automation in YAML with no 'id:', say) cannot be categorised or labelled; give it an id, or " +
+							"leave it out."
+					);
+				}
+				const resolver = createOrganisationResolver(ctx.ws);
+				const commands: Record<string, unknown>[] = [];
+				const problems: string[] = [];
+				for (const group of updates) {
+					const { entity_ids, ...fields } = group;
+					for (const entity_id of entity_ids) {
+						const entry = registry.get(entity_id);
+						const built = await buildEntityUpdate(resolver, entity_id, fields, {
+							labels: (entry?.labels as string[] | undefined) ?? []
+						});
+						if ("error" in built) problems.push(`${entity_id}: ${built.error}`);
+						else commands.push(built.command);
+					}
+				}
+				if (problems.length > 0) {
+					// One unknown category fails every entity in its group the same way; say it once.
+					const unique = [...new Set(problems.map((p) => p.replace(/^[^:]+: /, "")))];
+					return errorResult(`Nothing changed: ${unique.join(" ")}`);
+				}
+				const failed: { entity_id: string; error: string }[] = [];
+				let next = 0;
+				const worker = async () => {
+					while (next < commands.length) {
+						const command = commands[next++]!;
+						try {
+							await ctx.ws.sendCommand(command);
+						} catch (error) {
+							failed.push({
+								entity_id: String(command.entity_id),
+								error: error instanceof Error ? error.message : String(error)
+							});
+						}
+					}
+				};
+				await Promise.all(Array.from({ length: Math.min(BULK_CONCURRENCY, commands.length) }, worker));
+				const result: Record<string, unknown> = { updated: commands.length - failed.length, requested: commands.length };
+				if (failed.length > 0) result.failed = failed;
+				return failed.length > 0 && failed.length === commands.length
+					? errorResult(`Every update failed: ${JSON.stringify(result)}`)
+					: jsonResult(result);
 			})
 	);
 

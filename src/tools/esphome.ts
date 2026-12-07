@@ -5,7 +5,7 @@ import { evaluateConfigWrite } from "../safety.js";
 import { summariseOutput } from "../esphome/summary.js";
 import { buildProgressFor, type ProgressExtra } from "../esphome/progress.js";
 import { errorResult, jsonResult, runTool, textResult, type ToolContext } from "./helpers.js";
-import { readLocalUpload, restFileWriteUrl } from "./configFiles.js";
+import { hostedUploadLink, readLocalUpload, restFileWriteUrl } from "./configFiles.js";
 
 const SECONDS_TO_MS = 1000;
 /** Lines kept from the end of a long build's output, and of a long log read. */
@@ -365,7 +365,7 @@ export function registerEsphomeTools(server: McpServer, ctx: ToolContext): void 
 				"as edits. Give the YAML inline as 'yaml', or as 'yaml_path', a file on the MCP server's machine " +
 				"(npx / stdio only; UTF-8 text, at most 2 MiB), so a long config is never pasted into the call. " +
 				"Both are saved the same way. The hosted Vome MCP cannot read your disk: there yaml_path reads nothing " +
-				"and the reply gives the REST upload to run instead. To change part of an existing file, use " +
+				"and the reply gives a one-line curl to run where the file is (no key needed). To change part of an existing file, use " +
 				"esphome_edit_config. Requires HA_ALLOW_WRITE=true and HA_ALLOW_CONFIG_WRITE=true. Follow with " +
 				"esphome_validate to confirm it compiles, then esphome_upload to flash it.",
 			inputSchema: {
@@ -403,8 +403,15 @@ export function registerEsphomeTools(server: McpServer, ctx: ToolContext): void 
 				}
 				// On the hosted server "local" is Vome's disk. Never read it.
 				if (ctx.config.hosted) {
-					return errorResult(
-						hostedYamlPathMessage(ctx.config.vomehome.apiUrl, ctx.instances.activeId(), configuration, yaml_path)
+					const home = ctx.instances.activeId();
+					return hostedUploadLink(
+						ctx,
+						home,
+						`esphome/${configuration}`,
+						yaml_path,
+						hostedYamlPathMessage(ctx.config.vomehome.apiUrl, home, configuration, yaml_path),
+						"Writing a .yaml file needs the Vome app (add-on) on the home, and this skips the ESPHome " +
+							"dashboard, so run esphome_validate on it afterwards."
 					);
 				}
 				const local = await readLocalUpload(yaml_path, process.cwd(), { lead: "Nothing saved", argName: "yaml_path" });

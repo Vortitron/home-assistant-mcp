@@ -50,6 +50,10 @@ async function makeFakePortal(): Promise<FakePortal> {
 			json(401, { error: "bad token" });
 			return;
 		}
+		if (req.url?.includes("/ha/files/upload-link") && req.method === "POST") {
+			json(200, { url: "https://vome.test/up/file/f1.inst-one.sig", expires_at: Math.floor(Date.now() / 1000) + 900, max_bytes: 2097152 });
+			return;
+		}
 		if (req.url === "/api/v1/instances" || req.url === "/api/v1/instances?live=1") {
 			const rows =
 				token === NO_INSTANCE_TOKEN
@@ -664,10 +668,11 @@ describe("MCP HTTP server", () => {
 		await client.close();
 	});
 
-	it("never reads its own disk for ha_upload_file, and says how to upload instead", async () => {
+	it("never reads its own disk for ha_upload_file, and gives a keyless upload link instead", async () => {
 		// The hosted server's filesystem is Vome's, not the agent's: a file
 		// that happens to exist here (package.json in the server's cwd) must
-		// not be sent to the caller's home.
+		// not be sent to the caller's home. What it can do is ask the portal
+		// for a link the agent's own machine can send the file to.
 		filesRequests.length = 0;
 		const client = await connectTo(endpoint);
 		const result = await client.callTool({
@@ -675,12 +680,12 @@ describe("MCP HTTP server", () => {
 			arguments: { instance_id: "inst-one", local_path: "package.json", path: "www/package.json" }
 		});
 		const text = (result.content as { text: string }[])[0]?.text ?? "";
-		expect(result.isError).toBe(true);
+		expect(result.isError).toBeFalsy();
 		expect(text).toMatch(/hosted Vome MCP/);
-		expect(text).toContain(`curl -X POST "${portal.url}/api/v1/instances/inst-one/ha/files/write?path=www%2Fpackage.json"`);
-		expect(text).toContain('-F "file=@package.json"');
-		expect(text).toMatch(/"encoding": "base64"/);
-		expect(filesRequests).toEqual([]);
+		expect(text).toContain("curl -sS --data-binary @'package.json'");
+		expect(text).toContain("https://vome.test/up/file/f1.inst-one.sig");
+		expect(text).not.toContain("home-assistant-mcp");
+		expect(filesRequests).toEqual(["/api/v1/instances/inst-one/ha/files/upload-link?path=www%2Fpackage.json"]);
 		await client.close();
 	});
 });

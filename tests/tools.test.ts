@@ -1346,28 +1346,34 @@ describe("esphome_save_config from a local file", () => {
 		expect(files.saved).toEqual([]);
 	});
 
-	it("on the hosted server, reads nothing and gives the REST upload into esphome/ instead", async () => {
+	it("on the hosted server, reads nothing and gives a keyless upload into esphome/ instead", async () => {
 		const local = join(dir, "secret.yaml");
 		writeFileSync(local, "wifi:\n  password: on-the-server\n");
 		const files = saving();
+		const fetchMock = vi.fn(async (input: unknown) =>
+			String(input).includes("path=esphome%2Floft.yaml")
+				? new Response(JSON.stringify({ url: "https://vome.io/up/file/f1.rly-1.xyz", max_bytes: 2097152 }), { status: 200 })
+				: new Response("not found", { status: 404 })
+		);
+		vi.stubGlobal("fetch", fetchMock);
 		const server = buildHarness({
 			env: { ...env, HA_TOKEN: "", VOMEHOME_TOKEN: "vh_test", VOMEHOME_INSTANCE_ID: "rly-1", MCP_HOSTED: "1" },
 			esphome: files.client
 		});
 		const result = await server.call("esphome_save_config", { configuration: "loft.yaml", yaml_path: local });
-		const missing = await server.call("esphome_save_config", { configuration: "loft.yaml", yaml_path: join(dir, "nope.yaml") });
+		const missing = await server.call("esphome_save_config", { configuration: "lost.yaml", yaml_path: join(dir, "nope.yaml") });
+		vi.unstubAllGlobals();
 
-		expect(result.isError).toBe(true);
+		expect(result.isError).toBeFalsy();
 		const text = textOf(result);
-		expect(text).toMatch(/hosted Vome MCP/);
-		expect(text).toContain("https://vome.io/api/v1/instances/rly-1/ha/files/write?path=esphome%2Floft.yaml");
-		expect(text).toContain(`file=@${local}`);
+		expect(text).toContain(`--data-binary @'${local}'`);
+		expect(text).toContain("https://vome.io/up/file/f1.rly-1.xyz");
 		expect(text).toMatch(/Vome app/);
-		expect(text).toMatch(/esphome_edit_config/);
 		expect(text).not.toContain("on-the-server");
-		// Never looked at the disk: a missing file gets the same answer, not "does not exist".
+		// Never looked at the disk: a missing file gets a link or the REST route, never "does not exist".
 		expect(textOf(missing)).not.toMatch(/does not exist/);
 		expect(textOf(missing)).toMatch(/hosted Vome MCP/);
+		expect(textOf(missing)).toContain("https://vome.io/api/v1/instances/rly-1/ha/files/write?path=esphome%2Flost.yaml");
 		expect(files.saved).toEqual([]);
 	});
 
@@ -1931,10 +1937,38 @@ describe("ha_upload_file", () => {
 		expect(fetchMock).not.toHaveBeenCalled();
 	});
 
-	it("on the hosted server, reads nothing and gives the REST upload instead", async () => {
+	it("on the hosted server, reads nothing and gives a keyless curl to an upload link instead", async () => {
+		const local = join(dir, "page's.html");
+		writeFileSync(local, "<p>secret on the server</p>");
+		const fetchMock = vi.fn(async (input: unknown, init: any) => {
+			expect(init.method).toBe("POST");
+			return new Response(JSON.stringify({
+				url: "https://vome.io/up/file/f1.rly-1.abc", expires_at: Math.floor(Date.now() / 1000) + 900, max_bytes: 2097152
+			}), { status: 200 });
+		});
+		vi.stubGlobal("fetch", fetchMock);
+		const server = buildHarness({ env: { ...BROKERED, MCP_HOSTED: "1" } });
+
+		const result = await server.call("ha_upload_file", { instance_id: "rly-1", local_path: local, path: "www/page.html" });
+
+		expect(result.isError).toBeFalsy();
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(String(fetchMock.mock.calls[0]![0])).toBe(
+			"https://vome.io/api/v1/instances/rly-1/ha/files/upload-link?path=www%2Fpage.html"
+		);
+		const body = JSON.parse(textOf(result).split("[vome-instance]")[0]!);
+		expect(body.uploaded).toBe(false);
+		expect(body.run).toBe(
+			`curl -sS --data-binary @'${local.replace("'", "'\\''")}' -H 'Content-Type: application/octet-stream' 'https://vome.io/up/file/f1.rly-1.abc'`
+		);
+		expect(body.next).toMatch(/15 minutes/);
+		expect(textOf(result)).not.toContain("secret on the server");
+	});
+
+	it("on the hosted server, falls back to the REST upload when the portal has no upload links", async () => {
 		const local = join(dir, "page.html");
 		writeFileSync(local, "<p>secret on the server</p>");
-		const { fetchMock } = stubFiles();
+		vi.stubGlobal("fetch", vi.fn(async () => new Response("not found", { status: 404 })));
 		const server = buildHarness({ env: { ...BROKERED, MCP_HOSTED: "1" } });
 
 		const result = await server.call("ha_upload_file", { instance_id: "rly-1", local_path: local, path: "www/page.html" });
@@ -1943,8 +1977,8 @@ describe("ha_upload_file", () => {
 		const text = textOf(result);
 		expect(text).toContain("https://vome.io/api/v1/instances/rly-1/ha/files/write?path=www%2Fpage.html");
 		expect(text).toContain(`file=@${local}`);
+		expect(text).toMatch(/No upload link could be made/);
 		expect(text).not.toContain("secret on the server");
-		expect(fetchMock).not.toHaveBeenCalled();
 	});
 });
 
@@ -3726,6 +3760,103 @@ describe("categories, labels, floors and areas", () => {
 		const plain = JSON.parse(textOf(await bare.call("ha_list_automations", {})));
 		expect(plain.automations[0].id).toBe("p1");
 		expect(plain.automations[0].category).toBeUndefined();
+	});
+});
+
+describe("ha_update_entities (bulk) and the short update reply", () => {
+	const WRITE = { HA_ALLOW_WRITE: "true", HA_ALLOW_CONFIG_WRITE: "true" };
+	const REGISTRY = [
+		{ entity_id: "automation.a", labels: ["night"] },
+		{ entity_id: "automation.b", labels: [] },
+		{ entity_id: "script.c", labels: [] },
+		{ entity_id: "light.d", labels: ["battery"] }
+	];
+
+	function bulkWs(fail: string[] = []) {
+		const updates: Record<string, unknown>[] = [];
+		const lookups: string[] = [];
+		const sendCommand = vi.fn(async (command: Record<string, unknown>) => {
+			if (command.type === "config/category_registry/list") {
+				lookups.push(`category:${command.scope}`);
+				return command.scope === "automation"
+					? [{ category_id: "c_light", name: "Lighting" }, { category_id: "c_heat", name: "Heating" }]
+					: [{ category_id: "c_s", name: "Lighting" }];
+			}
+			if (command.type === "config/label_registry/list") {
+				lookups.push("labels");
+				return [{ label_id: "night", name: "Night mode" }, { label_id: "battery", name: "Battery" }];
+			}
+			if (command.type === "config/entity_registry/update") {
+				if (fail.includes(String(command.entity_id))) throw new Error("Entity not found");
+				updates.push(command);
+				return { entity_entry: { entity_id: command.entity_id, capabilities: { big: "x".repeat(500) }, labels: [] } };
+			}
+			return {};
+		});
+		const listEntities = vi.fn(async () => REGISTRY);
+		return { ws: { sendCommand, listEntities } as any, updates, lookups };
+	}
+
+	it("categorises and labels many entities in one call, reading each list once", async () => {
+		const { ws, updates, lookups } = bulkWs();
+		const server = buildHarness({ env: WRITE, ws });
+		const result = await server.call("ha_update_entities", {
+			updates: [
+				{ entity_ids: ["automation.a", "automation.b", "script.c"], category: "lighting" },
+				{ entity_ids: ["light.d"], add_labels: ["Night mode"], hidden: true }
+			]
+		});
+		expect(result.isError).toBeFalsy();
+		expect(JSON.parse(textOf(result).split("[vome-instance]")[0]!)).toEqual({ updated: 4, requested: 4 });
+		expect(updates).toEqual(expect.arrayContaining([
+			{ type: "config/entity_registry/update", entity_id: "automation.a", categories: { automation: "c_light" } },
+			{ type: "config/entity_registry/update", entity_id: "automation.b", categories: { automation: "c_light" } },
+			{ type: "config/entity_registry/update", entity_id: "script.c", categories: { script: "c_s" } },
+			{ type: "config/entity_registry/update", entity_id: "light.d", hidden_by: "user", labels: ["battery", "night"] }
+		]));
+		expect(lookups.sort()).toEqual(["category:automation", "category:script", "labels"]);
+	});
+
+	it("changes nothing when any entity, category or label is wrong, or an entity is in two groups", async () => {
+		const { ws, updates } = bulkWs();
+		const server = buildHarness({ env: WRITE, ws });
+		const cases = [
+			[{ entity_ids: ["automation.a", "automation.zzz"], category: "Lighting" }],
+			[{ entity_ids: ["automation.a"], category: "Lighting" }, { entity_ids: ["automation.b"], category: "Garden" }],
+			[{ entity_ids: ["automation.a"], labels: ["Holiday"] }],
+			[{ entity_ids: ["automation.a"], category: "Lighting" }, { entity_ids: ["automation.a"], hidden: true }],
+			[{ entity_ids: ["light.d"], category: "Lighting" }]
+		];
+		for (const groups of cases) {
+			const result = await server.call("ha_update_entities", { updates: groups });
+			expect(result.isError).toBe(true);
+			expect(textOf(result)).toMatch(/Nothing changed/);
+		}
+		const tooMany = Array.from({ length: 201 }, (_, i) => `automation.n${i}`);
+		expect((await server.call("ha_update_entities", { updates: [{ entity_ids: tooMany, hidden: true }] })).isError).toBe(true);
+		expect(updates).toEqual([]);
+	});
+
+	it("reports the entities whose update failed and keeps the rest", async () => {
+		const { ws, updates } = bulkWs(["automation.b"]);
+		const server = buildHarness({ env: WRITE, ws });
+		const result = await server.call("ha_update_entities", {
+			updates: [{ entity_ids: ["automation.a", "automation.b"], category: "Heating" }]
+		});
+		const body = JSON.parse(textOf(result).split("[vome-instance]")[0]!);
+		expect(body).toEqual({ updated: 1, requested: 2, failed: [{ entity_id: "automation.b", error: "Entity not found" }] });
+		expect(updates).toHaveLength(1);
+		const readOnly = buildHarness({ ws });
+		expect((await readOnly.call("ha_update_entities", { updates: [{ entity_ids: ["automation.a"], hidden: true }] })).isError).toBe(true);
+	});
+
+	it("answers a single update with the fields it sets, not the whole registry entry", async () => {
+		const { ws } = bulkWs();
+		const server = buildHarness({ env: WRITE, ws });
+		const text = textOf(await server.call("ha_update_entity", { entity_id: "automation.a", category: "Heating" }));
+		const body = JSON.parse(text.split("[vome-instance]")[0]!);
+		expect(body).toEqual({ updated: true, entity_id: "automation.a", labels: [] });
+		expect(text).not.toContain("capabilities");
 	});
 });
 

@@ -110,6 +110,12 @@ export interface VomeHomeClient {
 	 */
 	backups(id: string, path?: string, method?: string): Promise<Record<string, unknown>>;
 	/**
+	 * A short-lived link that writes one config file when the file is POSTed
+	 * to it, with no key (``/ha/files/upload-link``): how the hosted MCP's
+	 * agent gets a file off its own machine.
+	 */
+	fileUploadLink(id: string, path: string): Promise<{ url: string; expires_at?: number; max_bytes?: number }>;
+	/**
 	 * A single-use pass that stands in for VomeSync's CAPTCHA when this home
 	 * makes a switch public (``POST /api/v1/instances/<id>/vomesync-pass``).
 	 * Only an account paying for Vome gets one; a refusal (403) comes back as
@@ -428,6 +434,15 @@ export function createVomeHomeClient(config: Config, logger: Logger): VomeHomeCl
 		}
 	}
 
+	async function fileUploadLink(id: string, path: string) {
+		const url = `${INSTANCES_PATH}/${encodeURIComponent(id)}/ha/files/upload-link?path=${encodeURIComponent(path)}`;
+		const payload = await request<unknown>(url, { method: "POST", body: {} });
+		if (!isRecord(payload) || typeof payload.url !== "string") {
+			throw new VomeHomeError("VomeHome gave no upload link", 502, JSON.stringify(payload ?? null));
+		}
+		return payload as { url: string; expires_at?: number; max_bytes?: number };
+	}
+
 	async function backups(id: string, path = "", method = "GET"): Promise<Record<string, unknown>> {
 		const url = `${INSTANCES_PATH}/${encodeURIComponent(id)}/backups${path ? `/${path}` : ""}`;
 		const payload = await request<unknown>(url, { method, body: method === "GET" ? undefined : {} });
@@ -464,6 +479,7 @@ export function createVomeHomeClient(config: Config, logger: Logger): VomeHomeCl
 		chap,
 		vomesyncPass,
 		backups,
+		fileUploadLink,
 		listInstances,
 		getInstance,
 		restartInstance,

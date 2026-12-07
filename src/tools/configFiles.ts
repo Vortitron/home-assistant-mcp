@@ -388,6 +388,49 @@ export function restFileWriteUrl(apiUrl: string, instanceId: string, path: strin
 	);
 }
 
+/** A path as one shell word, whatever it holds. */
+function shellQuote(value: string): string {
+	return `'${value.replace(/'/g, "'\\''")}'`;
+}
+
+/**
+ * The hosted server's answer to "upload this file from my machine": a link
+ * from the portal that writes ``path`` when the file is POSTed to it, and the
+ * one curl that does it. The agent has the file but, on the hosted (OAuth)
+ * connection, no API key, so the REST route alone was a dead end (Dec 2026
+ * feedback: "ha_upload_file can't read local files on the hosted connection").
+ * A portal without upload links, or a home it cannot write to, gets
+ * ``fallback``: the REST route, which works for anyone who has a key.
+ */
+export async function hostedUploadLink(
+	ctx: ToolContext,
+	instanceId: string,
+	path: string,
+	localPath: string,
+	fallback: string,
+	after?: string
+): Promise<CallToolResult> {
+	let link: { url: string; expires_at?: number; max_bytes?: number };
+	try {
+		link = await ctx.vomehome.fileUploadLink(instanceId, path);
+	} catch (error) {
+		const why = error instanceof Error ? error.message : String(error);
+		return errorResult(`${fallback}\n\n(No upload link could be made: ${why})`);
+	}
+	const minutes = link.expires_at ? Math.max(1, Math.round((link.expires_at * 1000 - Date.now()) / 60000)) : 15;
+	return jsonResult({
+		uploaded: false,
+		next:
+			"This is the hosted Vome MCP, which cannot see your files. Run the command below where the file is " +
+			`(a shell on your machine). It needs no key: the link writes only '${path}' on this home and works ` +
+			`for ${minutes} minutes. It answers with JSON; a 'path' and 'bytes' in it mean the file is written.`,
+		run: `curl -sS --data-binary @${shellQuote(localPath)} -H 'Content-Type: application/octet-stream' ${shellQuote(link.url)}`,
+		path,
+		max_bytes: link.max_bytes ?? null,
+		...(after ? { after } : {})
+	});
+}
+
 /**
  * What ha_upload_file says on the hosted server, where "local" is Vome's
  * machine, not the agent's: the same upload over the REST API, which the
@@ -581,9 +624,9 @@ export function registerConfigFileTools(server: McpServer, ctx: ToolContext): vo
 				"base64 when it is binary, and writes it exactly as ha_write_config_file does: it replaces any " +
 				"file already at 'path', and a YAML file is checked with Home Assistant's configuration check and " +
 				"put back if the check fails. At most 2 MiB per file.\n\n" +
-				"Only for an MCP server running on your machine (npx / stdio). The hosted Vome MCP runs on Vome's " +
-				"servers and cannot see your files; there this tool reads nothing and answers with the equivalent " +
-				"REST upload (curl) to run where the file is.\n\n" +
+				"On the hosted Vome MCP, which runs on Vome's servers and cannot see your files, this tool reads " +
+				"nothing: it answers with a one-line curl to run where the file is, to a link that writes this one " +
+				"path for 15 minutes and needs no key.\n\n" +
 				"Requires the ha:files scope. A successful write does not apply the change: restart Home Assistant " +
 				"or reload the relevant domain where that matters. Files under www/ are served at /local/ straight away, " +
 				"unless the www folder itself is new since Home Assistant started: then it needs one restart first.",
@@ -620,8 +663,16 @@ export function registerConfigFileTools(server: McpServer, ctx: ToolContext): vo
 				if (refused) return refused;
 				// On the hosted server "local" is Vome's disk. Never read it.
 				if (ctx.config.hosted) {
-					return errorResult(
-						hostedUploadMessage(ctx.config.vomehome.apiUrl, ctx.instances.activeId(), path, local_path)
+					const home = instance_id ?? ctx.instances.activeId();
+					return hostedUploadLink(
+						ctx,
+						home,
+						path,
+						local_path,
+						hostedUploadMessage(ctx.config.vomehome.apiUrl, home, path, local_path),
+						/\.ya?ml$/i.test(path)
+							? "A file sent this way is not run through Home Assistant's configuration check: run ha_check_config after."
+							: undefined
 					);
 				}
 				if (!ctx.config.brokered) {

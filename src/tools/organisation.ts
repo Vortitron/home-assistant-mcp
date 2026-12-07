@@ -123,6 +123,40 @@ export async function resolveLabelIds(ws: HaWsClient, refs: string[]): Promise<{
 	return { ids: [...new Set(ids)] };
 }
 
+/**
+ * Category and label lookups for many entities at once: each list is read
+ * once, not once per entity. ha_update_entities resolves up to 200 entities
+ * against the same few categories, and every read is a broker round trip.
+ */
+export interface OrganisationResolver {
+	categoryId(scope: string, ref: string): Promise<{ id: string } | { error: string }>;
+	labelIds(refs: string[]): Promise<{ ids: string[] } | { error: string }>;
+}
+
+export function createOrganisationResolver(ws: HaWsClient): OrganisationResolver {
+	const categories = new Map<string, Promise<HaCategory[]>>();
+	let labels: Promise<HaLabel[]> | undefined;
+	const cachedWs = {
+		...ws,
+		sendCommand: <T>(command: Record<string, unknown>): Promise<T> => {
+			if (command.type === "config/category_registry/list") {
+				const scope = String(command.scope);
+				if (!categories.has(scope)) categories.set(scope, listCategories(ws, scope));
+				return categories.get(scope) as unknown as Promise<T>;
+			}
+			if (command.type === "config/label_registry/list") {
+				labels ??= listLabels(ws);
+				return labels as unknown as Promise<T>;
+			}
+			return ws.sendCommand<T>(command);
+		}
+	} as HaWsClient;
+	return {
+		categoryId: (scope, ref) => resolveCategoryId(cachedWs, scope, ref),
+		labelIds: (refs) => resolveLabelIds(cachedWs, refs)
+	};
+}
+
 function refuse(ctx: ToolContext) {
 	const decision = evaluateConfigWrite(ctx.instances.currentSafety());
 	return decision.allowed ? null : errorResult(`Refused: ${decision.reason}`);

@@ -21,6 +21,12 @@
       "category": "productivity"
     },
     {
+      "name": "vome",
+      "source": "./claude-plugin/vome",
+      "description": "Connects Claude Code to Home Assistant through Vome's hosted MCP by signing in in the browser: no key to copy. Claude can work on your homes or start a test Home Assistant.",
+      "category": "productivity"
+    },
+    {
       "name": "vome-connect",
       "source": "./claude-plugin/vome-connect",
       "description": "Connects Claude Code to your Home Assistant through Vome's hosted MCP, with one key from the Vome app (no sign-up) or vome.io.",

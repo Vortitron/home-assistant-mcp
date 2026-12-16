@@ -1,0 +1,23 @@
+{
+  "name": "vome",
+  "version": "0.1.0",
+  "description": "Connects Claude Code to Home Assistant through Vome's hosted MCP endpoint by signing in to Vome in the browser. No key to copy, nothing to run locally. Claude can then work on your homes, or start a test Home Assistant to try things on.",
+  "author": {
+    "name": "Vortitron",
+    "url": "https://vome.io"
+  },
+  "homepage": "https://github.com/Vortitron/home-assistant-mcp/tree/main/claude-plugin/vome",
+  "repository": "https://github.com/Vortitron/home-assistant-mcp",
+  "license": "MIT",
+  "keywords": [
+    "home-assistant",
+    "vome",
+    "mcp"
+  ],
+  "mcpServers": {
+    "vome": {
+      "type": "http",
+      "url": "https://vome.io/mcp"
+    }
+  }
+}

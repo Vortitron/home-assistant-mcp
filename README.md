@@ -223,6 +223,7 @@ stays behind a full browser login on the portal.
 | `vomehome_use_instance` | Switch which instance the `ha_*` tools target (multi-instance — see [Several instances from one token](#several-instances-from-one-token)). |
 | `vomehome_reboot_instance` | Reboot an instance's VM (write-gated). |
 | `vomehome_create_instance` | Create a throwaway test/sandbox instance (needs the create scope on your API key; the creating key is granted full HA access on the new instance, which becomes the active target). |
+| `vomehome_delete_instance` | Delete an instance this API key created, to take a test home down when done. Vome allows it only for the creating key, within 7 days, with the instance's exact name given back as a check. |
 | `vomehome_get_login_url` | Mint a one-click HA login URL to open in a new tab. |
 | `vomehome_list_backups` | Backups in the home's Vome backup location (needs `ha:files`). |
 | `vomehome_backup_download_link` | A link to download one backup's `.tar`, good for about 15 minutes (needs `ha:files`). |

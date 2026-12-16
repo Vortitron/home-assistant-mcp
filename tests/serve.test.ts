@@ -120,6 +120,11 @@ async function makeFakePortal(): Promise<FakePortal> {
 			json(200, { version: "2026.8.0", location_name: "Test Home" });
 			return;
 		}
+		if (req.url === "/api/v1/instances/inst-new" && req.method === "DELETE" && token === NO_INSTANCE_TOKEN) {
+			newAccountHasHome = false;
+			json(200, { success: true, deleted: "inst-new", name: "Test home" });
+			return;
+		}
 		if (req.url === "/api/v1/instances/inst-new/ha/config") {
 			json(200, { version: "2026.12.0", location_name: "Test home" });
 			return;
@@ -381,6 +386,23 @@ describe("MCP HTTP server", () => {
 			const config = await client.callTool({ name: "ha_get_config", arguments: {} });
 			expect(config.isError).toBeFalsy();
 			expect(textOf(config)).toContain("Test home");
+			await client.close();
+		});
+
+		it("sets a home up, uses it and takes it down in one session", async () => {
+			const client = await connectNew();
+			await client.callTool({ name: "vomehome_create_instance", arguments: { name: "Test home" } });
+			expect((await client.callTool({ name: "ha_get_config", arguments: {} })).isError).toBeFalsy();
+			const gone = await client.callTool({
+				name: "vomehome_delete_instance",
+				arguments: { instance_id: "inst-new", name: "Test home" }
+			});
+			expect(gone.isError).toBeFalsy();
+			expect(newAccountHasHome).toBe(false);
+			// Back to having no home, and saying so.
+			const after = await client.callTool({ name: "ha_get_config", arguments: {} });
+			expect(after.isError).toBe(true);
+			expect(textOf(after)).toContain("This key reaches no home yet");
 			await client.close();
 		});
 

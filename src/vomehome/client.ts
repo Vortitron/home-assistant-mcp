@@ -91,6 +91,11 @@ export interface VomeHomeClient {
 	listInstances(options?: { live?: boolean }): Promise<VomeHomeInstance[]>;
 	getInstance(id: string): Promise<VomeHomeInstance>;
 	restartInstance(id: string): Promise<VomeHomeActionResult>;
+	/**
+	 * Deletes an instance this key created. The portal decides whether it
+	 * may (the creating key only, within a few days, name confirmed).
+	 */
+	deleteInstance(id: string, confirmName: string): Promise<void>;
 	createInstance(input: CreateInstanceInput): Promise<CreatedVomeHomeInstance>;
 	getLoginUrl(id: string): Promise<VomeHomeLoginUrl>;
 	createGuestLink(id: string, input: CreateGuestLinkInput): Promise<GuestLink>;
@@ -296,6 +301,13 @@ export function createVomeHomeClient(config: Config, logger: Logger): VomeHomeCl
 		};
 	}
 
+	async function deleteInstance(id: string, confirmName: string): Promise<void> {
+		await request(`${INSTANCES_PATH}/${encodeURIComponent(id)}`, {
+			method: "DELETE",
+			body: { confirm_name: confirmName }
+		});
+	}
+
 	async function createInstance(input: CreateInstanceInput): Promise<CreatedVomeHomeInstance> {
 		const body: Record<string, unknown> = { name: input.name };
 		if (input.timezone) {
@@ -483,6 +495,7 @@ export function createVomeHomeClient(config: Config, logger: Logger): VomeHomeCl
 		listInstances,
 		getInstance,
 		restartInstance,
+		deleteInstance,
 		createGuestLink,
 		getOnboarding,
 		completeOnboarding,

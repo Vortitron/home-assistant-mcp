@@ -275,6 +275,48 @@ export function registerVomeHomeTools(server: McpServer, ctx: ToolContext): void
 	);
 
 	server.registerTool(
+		"vomehome_delete_instance",
+		{
+			title: "Delete a VomeHome instance this key created",
+			description:
+				"Delete a Home Assistant instance that this API key created with vomehome_create_instance, to take a test " +
+				"home down when you are done with it. PERMANENT: the instance and everything in it are gone. Vome allows " +
+				"it only for the key that created the instance, within 7 days of creating it, and only with the instance's " +
+				"exact name given back as `name`; any other home is refused and is the owner's to delete in the Vome dashboard.",
+			inputSchema: {
+				instance_id: z.string().describe("Id of the instance to delete, as vomehome_create_instance returned it."),
+				name: z
+					.string()
+					.min(1)
+					.describe("The instance's exact name, as a check that this is the home you mean. A mismatch deletes nothing.")
+			},
+			annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }
+		},
+		async ({ instance_id, name }) =>
+			runTool(ctx.logger, "vomehome_delete_instance", async () => {
+				if (!ctx.config.vomehome.allowCreate) {
+					return errorResult(
+						"Refused: creating and deleting instances is disabled locally (VOMEHOME_ALLOW_CREATE=false)."
+					);
+				}
+				await ctx.vomehome.deleteInstance(instance_id, name);
+				const wasActive = ctx.instances.forget(instance_id);
+				const left = ctx.instances.list().map((entry) => entry.id);
+				return jsonResult({
+					deleted: true,
+					instance_id,
+					name,
+					active_instance: ctx.instances.activeId(),
+					note: wasActive
+						? left.length > 0
+							? `This session was on the deleted instance and is now on none. Choose one with vomehome_use_instance (${left.join(", ")}) before other ha_* tools.`
+							: "This session was on the deleted instance and this key now reaches no home. Start another with vomehome_create_instance if you need one."
+						: "The session's active instance is unchanged."
+				});
+			})
+	);
+
+	server.registerTool(
 		"vomehome_create_instance",
 		{
 			title: "Create VomeHome instance",

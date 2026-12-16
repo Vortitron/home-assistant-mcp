@@ -4,7 +4,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolContext } from "./helpers.js";
 import { HaFailoverError, HaRestartingError } from "../ha/restClient.js";
 import { isNotRunning } from "../ha/restart.js";
-import { DIRECT_INSTANCE_ID, NO_HOME_YET } from "../vomehome/instances.js";
+import { DIRECT_INSTANCE_ID, NO_HOME_YET, noHomeSelected } from "../vomehome/instances.js";
 
 /**
  * Stamp every tool reply with which Home Assistant answered it.
@@ -421,7 +421,8 @@ export function withInstanceStamp(server: McpServer, ctx: ToolContext): McpServe
 				noHome(ctx, () => ctx.instances.sessionActiveId()) &&
 				((args[0] ?? {}) as Record<string, unknown>)[INSTANCE_ARG] === undefined
 			) {
-				return refusal(NO_HOME_YET);
+				const others = ctx.instances.list().map((entry) => entry.id);
+				return refusal(others.length > 0 ? noHomeSelected(others) : NO_HOME_YET);
 			}
 			if (guarded || owned) {
 				const params = (args[0] ?? {}) as Record<string, unknown>;

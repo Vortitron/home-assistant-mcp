@@ -88,6 +88,18 @@ describe("createVomeHomeClient", () => {
 		expect(instances[0]).toMatchObject({ id: "rly-1", kind: "relay", live: { reachable: false } });
 	});
 
+	it("sends a delete with the name it was told to confirm", async () => {
+		const fetchMock = vi.fn(async () => jsonResponse({ success: true, deleted: "abc" }));
+		vi.stubGlobal("fetch", fetchMock);
+
+		await enabledClient().deleteInstance("abc", "Sandbox");
+
+		const [url, init] = fetchMock.mock.calls[0]!;
+		expect(url).toBe("https://vome.io/api/v1/instances/abc");
+		expect((init as RequestInit).method).toBe("DELETE");
+		expect(JSON.parse(String((init as RequestInit).body))).toEqual({ confirm_name: "Sandbox" });
+	});
+
 	it("POSTs a reboot to the instance restart endpoint", async () => {
 		const fetchMock = vi.fn(async () => jsonResponse({ success: true, message: "Server restarting…" }));
 		vi.stubGlobal("fetch", fetchMock);
@@ -570,5 +582,58 @@ describe("vomehome onboarding tools", () => {
 		const server = buildHarness({ env: WRITE, vomehome: { completeOnboarding } });
 		await server.call("vomehome_complete_onboarding", { instance_id: "abc" });
 		expect(completeOnboarding).toHaveBeenCalledWith("abc", undefined);
+	});
+});
+
+describe("vomehome_delete_instance", () => {
+	const brokeredEnv = {
+		HA_URL: "",
+		HA_TOKEN: "",
+		VOMEHOME_INSTANCES: '[{"id":"home-1"},{"id":"test-1"}]',
+		VOMEHOME_INSTANCE_ID: "test-1"
+	};
+
+	it("leaves the session on no home when it deletes the one it was on, and names the others", async () => {
+		const deleteInstance = vi.fn(async () => undefined);
+		const server = buildHarness({ env: brokeredEnv, vomehome: { deleteInstance } });
+
+		const result = await server.call("vomehome_delete_instance", { instance_id: "test-1", name: "Sandbox" });
+
+		expect(result.isError).toBeUndefined();
+		expect(deleteInstance).toHaveBeenCalledWith("test-1", "Sandbox");
+		const body = JSON.parse(textOf(result));
+		// Never slid on to the other home by itself.
+		expect(body).toMatchObject({ deleted: true, instance_id: "test-1", active_instance: "" });
+		expect(body.note).toContain("vomehome_use_instance (home-1)");
+	});
+
+	it("keeps the session where it is when it deletes another home", async () => {
+		const deleteInstance = vi.fn(async () => undefined);
+		const server = buildHarness({
+			env: { ...brokeredEnv, VOMEHOME_INSTANCE_ID: "home-1" },
+			vomehome: { deleteInstance }
+		});
+
+		const body = JSON.parse(textOf(await server.call("vomehome_delete_instance", { instance_id: "test-1", name: "Sandbox" })));
+
+		expect(body.active_instance).toBe("home-1");
+		expect(body.note).toContain("unchanged");
+	});
+
+	it("forgets nothing when Vome refuses", async () => {
+		const deleteInstance = vi.fn(async () => {
+			throw new Error("This key did not create this home, so it cannot delete it.");
+		});
+		const server = buildHarness({
+			env: brokeredEnv,
+			vomehome: { deleteInstance, listInstances: vi.fn(async () => []) }
+		});
+
+		const result = await server.call("vomehome_delete_instance", { instance_id: "test-1", name: "Sandbox" });
+
+		expect(result.isError).toBe(true);
+		expect(textOf(result)).toContain("did not create");
+		const listed = JSON.parse(textOf(await server.call("vomehome_list_instances", {})));
+		expect(listed.active_instance).toBe("test-1");
 	});
 });

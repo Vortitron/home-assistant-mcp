@@ -84,6 +84,12 @@ export interface InstanceManager {
 	 */
 	registerCreated(id: string, label?: string): InstanceAccess;
 	/**
+	 * Drop an instance that no longer exists (deleted through the MCP). If the
+	 * session was on it, the session is left on no instance: it must never
+	 * slide on to another home by itself. Returns whether it was the active one.
+	 */
+	forget(id: string): boolean;
+	/**
 	 * The instance this session explicitly moved to (with `use` or by creating
 	 * one), or null while it is still on the one it started on. The hosted
 	 * server remembers only this, so a fallback the session made on its own
@@ -107,6 +113,18 @@ export const NO_HOME_YET =
 	"home and gives this key full access to it; then call ha_wait_until_running, as a new home takes a few minutes " +
 	"to boot. If the account already has homes, this key was not given access to any of them: the owner changes " +
 	"that under Account -> API tokens in the Vome portal.";
+
+/**
+ * What a session says when it is on no home but can reach some: after it
+ * deleted the one it was on. It names them, since the next step is to pick.
+ */
+export function noHomeSelected(ids: string[]): string {
+	return (
+		"No home is selected in this session: the one it was on has been deleted. " +
+		`Choose one with vomehome_use_instance (${ids.join(", ")}), name one with instance_id, ` +
+		"or start a new one with vomehome_create_instance."
+	);
+}
 
 export function createInstanceManager(
 	config: Config,
@@ -278,6 +296,20 @@ export function createInstanceManager(
 		return entry;
 	}
 
+	function forget(id: string): boolean {
+		registry.delete(id);
+		clientCache.delete(id);
+		if (chosen === id) {
+			chosen = null;
+		}
+		if (brokered && active === id) {
+			active = "";
+			logger.debug(`Instance ${id} is gone; the session is on no instance`);
+			return true;
+		}
+		return false;
+	}
+
 	// A stable proxy implementing HaRestClient by delegating every call to the
 	// active instance's client. Tools keep `ctx.rest` and never see the switch.
 	const rest: HaRestClient = {
@@ -325,6 +357,7 @@ export function createInstanceManager(
 		currentRest,
 		use,
 		registerCreated,
+		forget,
 		chosenId: () => chosen,
 		fallBackTo: switchTo
 	};

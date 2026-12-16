@@ -203,11 +203,55 @@ function sendJson(res: http.ServerResponse, status: number, body: unknown): void
  * failures — a bare HTTP status tends to surface as an unhelpful
  * "Connection closed" in the client UI.
  */
-function sendRpcError(res: http.ServerResponse, status: number, code: number, message: string): void {
+function sendRpcError(
+	res: http.ServerResponse,
+	status: number,
+	code: number,
+	message: string,
+	challenge = 'Bearer realm="VomeHome", error="invalid_token"'
+): void {
 	if (status === 401) {
-		res.setHeader("WWW-Authenticate", 'Bearer realm="VomeHome", error="invalid_token"');
+		res.setHeader("WWW-Authenticate", challenge);
 	}
 	sendJson(res, status, { jsonrpc: "2.0", error: { code, message }, id: null });
+}
+
+/** How often the server asks the portal whether browser sign-in is on. */
+const SIGN_IN_CHECK_MS = 60 * 1000;
+
+/**
+ * Where a client can read how to sign in to this endpoint in the browser
+ * (RFC 9728 protected resource metadata), or null when the portal does not
+ * offer sign-in.
+ *
+ * The portal is the authorisation server and owns the switch (its
+ * `mcp_oauth` gate), and this process only knows the portal by a loopback
+ * address. So it asks the portal for the document and takes the public
+ * address from the `resource` the portal names in it, rather than being
+ * configured with a second copy of either. Exported for tests.
+ */
+export async function signInMetadataUrl(apiUrl: string, path: string): Promise<string | null> {
+	const wellKnown = `/.well-known/oauth-protected-resource${path}`;
+	try {
+		const response = await fetch(`${apiUrl}${wellKnown}`, {
+			headers: { Accept: "application/json" },
+			signal: AbortSignal.timeout(5000)
+		});
+		if (!response.ok) {
+			return null;
+		}
+		const body = (await response.json()) as { resource?: unknown };
+		if (typeof body.resource !== "string") {
+			return null;
+		}
+		const resource = new URL(body.resource);
+		if (resource.protocol !== "https:" && resource.protocol !== "http:") {
+			return null;
+		}
+		return `${resource.origin}/.well-known/oauth-protected-resource${resource.pathname.replace(/\/+$/, "")}`;
+	} catch {
+		return null;
+	}
 }
 
 function readBody(req: http.IncomingMessage): Promise<unknown> {
@@ -275,6 +319,26 @@ export async function startMcpHttpServer(args: ServeArgs, logger: Logger): Promi
 	setClientMode("hosted");
 	const usage = new ToolUsage();
 	const sessions = new Map<string, Session>();
+
+	/**
+	 * The portal's sign-in document address while it offers browser sign-in,
+	 * else null. Re-read on a timer, so opening or shutting the portal's gate
+	 * takes effect here within a minute with no restart.
+	 */
+	let signIn: string | null = await signInMetadataUrl(args.apiUrl, args.path);
+	/**
+	 * The WWW-Authenticate value for a 401. With sign-in on it names the
+	 * document a client starts from; a token that was sent and refused is
+	 * also marked invalid, so the client signs in afresh rather than
+	 * retrying it. With sign-in off it is what this server always sent.
+	 */
+	const challenge = (tokenSent: boolean): string | undefined => {
+		if (!signIn) {
+			return undefined;
+		}
+		const invalid = tokenSent ? ', error="invalid_token"' : "";
+		return `Bearer realm="VomeHome"${invalid}, resource_metadata="${signIn}"`;
+	};
 
 	/**
 	 * Session environment, shaped exactly like the stdio one so both transports
@@ -549,7 +613,10 @@ export async function startMcpHttpServer(args: ServeArgs, logger: Logger): Promi
 					res,
 					401,
 					-32001,
-					"Missing bearer token. Send 'Authorization: Bearer <vomehome-token>' — mint one in the VomeHome portal under Account -> API tokens."
+					signIn
+						? "Missing bearer token. Sign in: your MCP client can open Vome's sign-in page in the browser (in Claude Code, run /mcp). Or send 'Authorization: Bearer <vomehome-token>' with a key from the VomeHome portal under Account -> API tokens."
+						: "Missing bearer token. Send 'Authorization: Bearer <vomehome-token>' — mint one in the VomeHome portal under Account -> API tokens.",
+					challenge(false)
 				);
 				return;
 			}
@@ -633,13 +700,16 @@ export async function startMcpHttpServer(args: ServeArgs, logger: Logger): Promi
 			if (error instanceof ExpiredSessionError) {
 				sendRpcError(res, 404, -32001, message);
 			} else if (error instanceof TokenError) {
-				sendRpcError(res, error.status, -32002, message);
+				sendRpcError(res, error.status, -32002, message, challenge(true));
 			} else if (error instanceof VomeHomeError && (error.status === 401 || error.status === 403)) {
 				sendRpcError(
 					res,
 					401,
 					-32001,
-					`VomeHome rejected this token (status ${error.status}). Mint a new one in the portal under Account -> API tokens.`
+					signIn
+						? `VomeHome rejected this token (status ${error.status}). Sign in again from your MCP client, or mint a new key in the portal under Account -> API tokens.`
+						: `VomeHome rejected this token (status ${error.status}). Mint a new one in the portal under Account -> API tokens.`,
+					challenge(true)
 				);
 			} else if (error instanceof VomeHomeError) {
 				sendRpcError(res, 502, -32603, `VomeHome portal error: ${message}`);
@@ -661,6 +731,16 @@ export async function startMcpHttpServer(args: ServeArgs, logger: Logger): Promi
 		}
 	}, SWEEP_INTERVAL_MS);
 	sweep.unref();
+
+	const signInTimer = setInterval(() => {
+		void signInMetadataUrl(args.apiUrl, args.path).then((found) => {
+			if (found !== signIn) {
+				logger.info(found ? `Browser sign-in is on (${found})` : "Browser sign-in is off");
+				signIn = found;
+			}
+		});
+	}, SIGN_IN_CHECK_MS);
+	signInTimer.unref();
 
 	const logUsage = (): void => {
 		const line = usage.flush();
@@ -685,6 +765,7 @@ export async function startMcpHttpServer(args: ServeArgs, logger: Logger): Promi
 		close: async () => {
 			clearInterval(sweep);
 			clearInterval(usageTimer);
+			clearInterval(signInTimer);
 			// A restart (every deploy) would otherwise lose the window so far.
 			logUsage();
 			await Promise.all([...sessions.keys()].map((id) => dropSession(id)));

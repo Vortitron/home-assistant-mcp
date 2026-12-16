@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { bearerToken, startMcpHttpServer } from "../src/cli/serve.js";
+import { bearerToken, signInMetadataUrl, startMcpHttpServer } from "../src/cli/serve.js";
 import type { RunningMcpServer, ServeArgs } from "../src/cli/serve.js";
 import type { Logger } from "../src/logger.js";
 
@@ -25,6 +25,11 @@ const offlineInstances = new Set<string>();
 const NO_INSTANCE_TOKEN = "vh_scopeless_token";
 /** Every config-file request the fake portal saw. */
 const filesRequests: string[] = [];
+/**
+ * What the fake portal answers for its sign-in document: undefined is a portal
+ * with browser sign-in off (404), anything else is sent as the JSON body.
+ */
+let signInDocument: unknown;
 
 interface FakePortal {
 	url: string;
@@ -45,6 +50,15 @@ async function makeFakePortal(): Promise<FakePortal> {
 		};
 		if (req.url?.includes("/ha/files/")) {
 			filesRequests.push(req.url);
+		}
+		// Public, like the real one: read before any token exists.
+		if (req.url === "/.well-known/oauth-protected-resource/mcp") {
+			if (signInDocument === undefined) {
+				json(404, { error: "not_found" });
+			} else {
+				json(200, signInDocument);
+			}
+			return;
 		}
 		if (token !== GOOD_TOKEN && token !== NO_INSTANCE_TOKEN) {
 			json(401, { error: "bad token" });
@@ -125,7 +139,7 @@ async function post(
 	url: string,
 	body: unknown,
 	headers: Record<string, string>
-): Promise<{ status: number; body: string }> {
+): Promise<{ status: number; body: string; challenge: string | null }> {
 	const response = await fetch(url, {
 		method: "POST",
 		headers: {
@@ -135,7 +149,11 @@ async function post(
 		},
 		body: JSON.stringify(body)
 	});
-	return { status: response.status, body: await response.text() };
+	return {
+		status: response.status,
+		body: await response.text(),
+		challenge: response.headers.get("www-authenticate")
+	};
 }
 
 const initBody = {
@@ -168,6 +186,35 @@ describe("bearerToken", () => {
 	});
 });
 
+describe("signInMetadataUrl", () => {
+	let portal: FakePortal;
+
+	beforeEach(async () => {
+		signInDocument = undefined;
+		portal = await makeFakePortal();
+	});
+
+	afterEach(async () => {
+		await portal.close();
+	});
+
+	it("is the document's public address, built from the resource the portal names", async () => {
+		signInDocument = { resource: "https://staging.vome.test/mcp/" };
+		await expect(signInMetadataUrl(portal.url, "/mcp")).resolves.toBe(
+			"https://staging.vome.test/.well-known/oauth-protected-resource/mcp"
+		);
+	});
+
+	it("is null when the portal has sign-in off, answers nonsense or cannot be reached", async () => {
+		await expect(signInMetadataUrl(portal.url, "/mcp")).resolves.toBeNull();
+		for (const body of [{}, { resource: 7 }, { resource: "not a url" }, { resource: "javascript:alert(1)" }, "text"]) {
+			signInDocument = body;
+			await expect(signInMetadataUrl(portal.url, "/mcp")).resolves.toBeNull();
+		}
+		await expect(signInMetadataUrl("http://127.0.0.1:1", "/mcp")).resolves.toBeNull();
+	});
+});
+
 describe("MCP HTTP server", () => {
 	let portal: FakePortal;
 	let server: RunningMcpServer;
@@ -175,6 +222,7 @@ describe("MCP HTTP server", () => {
 
 	beforeEach(async () => {
 		revokeSecondInstance = false;
+		signInDocument = undefined;
 		offlineInstances.clear();
 		portal = await makeFakePortal();
 		server = await startMcpHttpServer(serveArgs(portal.url), silentLogger);
@@ -216,6 +264,47 @@ describe("MCP HTTP server", () => {
 		const { status, body } = await post(endpoint, initBody, { Authorization: "Bearer nope" });
 		expect(status).toBe(401);
 		expect(body).toContain("VomeHome rejected this token");
+	});
+
+	it("asks for a key, as it always did, while the portal offers no browser sign-in", async () => {
+		const missing = await post(endpoint, initBody, {});
+		expect(missing.challenge).toBe('Bearer realm="VomeHome", error="invalid_token"');
+		expect(missing.body).not.toContain("Sign in");
+		const refused = await post(endpoint, initBody, { Authorization: "Bearer nope" });
+		expect(refused.challenge).toBe('Bearer realm="VomeHome", error="invalid_token"');
+	});
+
+	describe("when the portal offers browser sign-in", () => {
+		const document = "https://vome.test/.well-known/oauth-protected-resource/mcp";
+
+		beforeEach(async () => {
+			// The server reads the portal's answer as it starts.
+			await server.close();
+			signInDocument = { resource: "https://vome.test/mcp", authorization_servers: ["https://vome.test"] };
+			server = await startMcpHttpServer(serveArgs(portal.url), silentLogger);
+			endpoint = `http://127.0.0.1:${server.port}/mcp`;
+		});
+
+		it("points a client with no token at the public sign-in document, not at its own loopback portal", async () => {
+			const { status, body, challenge } = await post(endpoint, initBody, {});
+			expect(status).toBe(401);
+			expect(challenge).toBe(`Bearer realm="VomeHome", resource_metadata="${document}"`);
+			expect(challenge).not.toContain("127.0.0.1");
+			expect(body).toContain("Missing bearer token");
+			expect(body).toContain("Sign in");
+		});
+
+		it("marks a refused token invalid, so the client signs in again instead of retrying it", async () => {
+			const { status, challenge } = await post(endpoint, initBody, { Authorization: "Bearer nope" });
+			expect(status).toBe(401);
+			expect(challenge).toBe(`Bearer realm="VomeHome", error="invalid_token", resource_metadata="${document}"`);
+		});
+
+		it("still serves a client that sends a key", async () => {
+			const client = await connectTo(endpoint);
+			expect((await client.listTools()).tools.length).toBeGreaterThan(0);
+			await client.close();
+		});
 	});
 
 	it("explains a token that can reach no instances", async () => {

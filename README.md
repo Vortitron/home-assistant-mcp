@@ -364,6 +364,39 @@ Typical developer flow: `vomehome_create_instance` → wait until running → `h
 
 ## Install
 
+### No Home Assistant to hand? One line, and the agent starts one
+
+Vome hosts this server at `https://vome.io/mcp`, and you sign in to it in the
+browser: no key to copy, no Node, nothing running on your machine. In Claude
+Code:
+
+```
+claude mcp add --transport http vome https://vome.io/mcp
+```
+
+Then run `/mcp`, pick **vome** and **Authenticate**. A Vome page opens: sign in
+with GitHub (an account older than 30 days starts a free trial, no card), tick
+what the agent may do, press **Approve**. Now ask it:
+
+> Start a test Home Assistant, add a helper to it, then delete it again.
+
+It creates a real, empty Home Assistant (`vomehome_create_instance`, running in
+a minute or two), works on it, and takes it down with
+`vomehome_delete_instance`. Homes you already have on Vome start on read-only
+access, home by home. The same thing as a plugin, which also keeps itself up
+to date:
+
+```
+claude plugin install vome --marketplace Vortitron/home-assistant-mcp
+```
+
+Any MCP client that can sign in to an HTTP server (OAuth with dynamic client
+registration) can use the same address. The key it gets is listed under
+**Account → API tokens** at vome.io, where you can narrow or revoke it; it ends
+by itself after 90 days without use.
+
+### Your own Home Assistant, run locally
+
 Requires **Node.js ≥ 20**. There is nothing to install
 by hand — your editor launches the server on demand with `npx`, so the same
 config works on every machine (no absolute paths).
@@ -522,7 +555,9 @@ key from the Vome app's **Agent** tab:
 ```
 
 The first connects your home (it asks for the key), the second installs all
-four panes. Or pick them one at a time:
+four panes. With a Vome account, [**vome**](claude-plugin/vome/README.md) in
+place of `vome-connect` signs in in the browser instead of asking for a key.
+Or pick the panes one at a time:
 
 ![The automation pane: the automation as a WHEN/THEN map, each step marked by whether its latest run reached it.](docs/images/vome-automation.png)
 

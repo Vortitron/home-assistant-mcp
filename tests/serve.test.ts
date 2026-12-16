@@ -23,6 +23,8 @@ let revokeSecondInstance = false;
 /** Instances whose relay the fake portal reports as not connected. */
 const offlineInstances = new Set<string>();
 const NO_INSTANCE_TOKEN = "vh_scopeless_token";
+/** Set once the key with no homes has created one on the fake portal. */
+let newAccountHasHome = false;
 /** Every config-file request the fake portal saw. */
 const filesRequests: string[] = [];
 /**
@@ -69,9 +71,24 @@ async function makeFakePortal(): Promise<FakePortal> {
 			return;
 		}
 		if (req.url === "/api/v1/instances" || req.url === "/api/v1/instances?live=1") {
+			if (req.method === "POST" && token === NO_INSTANCE_TOKEN) {
+				newAccountHasHome = true;
+				json(201, {
+					instance: {
+						id: "inst-new",
+						name: "Test home",
+						status: "starting",
+						kind: "hosted",
+						granted_scopes: ["ha:read", "ha:write", "ha:config", "ha:files"]
+					}
+				});
+				return;
+			}
 			const rows =
 				token === NO_INSTANCE_TOKEN
-					? []
+					? newAccountHasHome
+						? [{ id: "inst-new", name: "Test home", status: "running", kind: "hosted" }]
+						: []
 					: revokeSecondInstance
 						? [{ id: "inst-one", name: "Home", status: "running", kind: "relay" }]
 						: [
@@ -101,6 +118,10 @@ async function makeFakePortal(): Promise<FakePortal> {
 		}
 		if (req.url === "/api/v1/instances/inst-one/ha/config") {
 			json(200, { version: "2026.8.0", location_name: "Test Home" });
+			return;
+		}
+		if (req.url === "/api/v1/instances/inst-new/ha/config") {
+			json(200, { version: "2026.12.0", location_name: "Test home" });
 			return;
 		}
 		if (req.url === "/api/v1/instances/inst-two/ha/config") {
@@ -307,12 +328,70 @@ describe("MCP HTTP server", () => {
 		});
 	});
 
-	it("explains a token that can reach no instances", async () => {
-		const { status, body } = await post(endpoint, initBody, {
-			Authorization: `Bearer ${NO_INSTANCE_TOKEN}`
+	describe("a key on an account with no home yet", () => {
+		// Staging, 16 Dec 2026: a new sign-in got its key and the hosted server
+		// answered 403 "cannot reach any Home Assistant instance", so the one
+		// thing a new account comes to do, create a home, could not be asked for.
+		const connectNew = async (): Promise<Client> => {
+			const client = new Client({ name: "test", version: "1.0.0" });
+			await client.connect(
+				new StreamableHTTPClientTransport(new URL(endpoint), {
+					requestInit: { headers: { Authorization: `Bearer ${NO_INSTANCE_TOKEN}` } }
+				})
+			);
+			return client;
+		};
+		const textOf = (result: unknown): string =>
+			((result as { content?: { text?: string }[] }).content ?? []).map((part) => part.text ?? "").join("\n");
+
+		beforeEach(() => {
+			newAccountHasHome = false;
 		});
-		expect(status).toBe(403);
-		expect(body).toContain("cannot reach any Home Assistant instance");
+
+		it("opens a session and says up front how to get a home", async () => {
+			const client = await connectNew();
+			expect(client.getInstructions()).toContain("vomehome_create_instance");
+			const result = await client.callTool({ name: "vomehome_list_instances", arguments: {} });
+			// The list alone: no stamp naming a home that does not exist.
+			expect((result as { content: unknown[] }).content).toHaveLength(1);
+			const listed = JSON.parse(textOf(result));
+			expect(listed.instances).toEqual([]);
+			await client.close();
+		});
+
+		it("answers every Home Assistant tool with the way to get one, not a broken request", async () => {
+			const client = await connectNew();
+			for (const name of ["ha_get_config", "ha_list_entities", "esphome_list_devices"]) {
+				const result = await client.callTool({ name, arguments: {} });
+				expect(result.isError, name).toBe(true);
+				expect(textOf(result), name).toContain("This key reaches no home yet");
+				expect(textOf(result), name).toContain("vomehome_create_instance");
+			}
+			await client.close();
+		});
+
+		it("works on the home it creates, in the same session", async () => {
+			const client = await connectNew();
+			const created = JSON.parse(
+				textOf(await client.callTool({ name: "vomehome_create_instance", arguments: { name: "Test home" } })).split("\n[")[0] ?? "{}"
+			);
+			expect(created.active_instance).toBe("inst-new");
+			expect(created.note).toContain("ha_wait_until_running");
+			expect(created.note).not.toContain("VOMEHOME_INSTANCES");
+			const config = await client.callTool({ name: "ha_get_config", arguments: {} });
+			expect(config.isError).toBeFalsy();
+			expect(textOf(config)).toContain("Test home");
+			await client.close();
+		});
+
+		it("starts the next session on that home, with no instructions about having none", async () => {
+			newAccountHasHome = true;
+			const client = await connectNew();
+			expect(client.getInstructions()).toBeUndefined();
+			const listed = JSON.parse(textOf(await client.callTool({ name: "vomehome_list_instances", arguments: {} })).split("\n[")[0] ?? "{}");
+			expect(listed.active_instance).toBe("inst-new");
+			await client.close();
+		});
 	});
 
 	it("refuses a non-initialize request that opens no session", async () => {

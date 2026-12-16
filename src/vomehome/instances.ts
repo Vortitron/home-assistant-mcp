@@ -97,6 +97,17 @@ export interface InstanceManager {
 	fallBackTo(id: string): ResolvedTarget;
 }
 
+/**
+ * What a hosted session with no home says instead of trying a Home Assistant
+ * call. Written for the agent reading it: the next step first.
+ */
+export const NO_HOME_YET =
+	"This key reaches no home yet, so there is no Home Assistant for this tool to work on. " +
+	"To get one, call vomehome_create_instance: it starts a new, empty Home Assistant, makes it this session's " +
+	"home and gives this key full access to it; then call ha_wait_until_running, as a new home takes a few minutes " +
+	"to boot. If the account already has homes, this key was not given access to any of them: the owner changes " +
+	"that under Account -> API tokens in the Vome portal.";
+
 export function createInstanceManager(
 	config: Config,
 	logger: Logger,
@@ -183,8 +194,10 @@ export function createInstanceManager(
 		}
 		if (!id) {
 			throw new HaApiError(
-				"No active VomeHome instance is selected. Set VOMEHOME_INSTANCE_ID, declare VOMEHOME_INSTANCES, " +
-					"or call vomehome_use_instance / vomehome_create_instance first.",
+				config.hosted
+					? NO_HOME_YET
+					: "No active VomeHome instance is selected. Set VOMEHOME_INSTANCE_ID, declare VOMEHOME_INSTANCES, " +
+						"or call vomehome_use_instance / vomehome_create_instance first.",
 				0,
 				""
 			);

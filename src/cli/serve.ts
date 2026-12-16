@@ -28,6 +28,7 @@ import { loadConfig } from "../config.js";
 import type { Logger, LogLevel } from "../logger.js";
 import { createToolContext } from "../context.js";
 import { createVomeHomeClient, VomeHomeError } from "../vomehome/client.js";
+import { NO_HOME_YET } from "../vomehome/instances.js";
 import { registerAllTools } from "../tools/index.js";
 import { SERVER_NAME, SERVER_VERSION, setClientMode } from "../version.js";
 import { ToolUsage, withToolUsage } from "./toolUsage.js";
@@ -38,17 +39,6 @@ import {
 	type RememberedInstance
 } from "./instanceMemory.js";
 import type { InstanceChoice } from "../tools/helpers.js";
-
-/** A problem with the caller's token, reported as 401/403 rather than 500. */
-class TokenError extends Error {
-	readonly status: number;
-
-	constructor(message: string, status = 403) {
-		super(message);
-		this.name = "TokenError";
-		this.status = status;
-	}
-}
 
 /**
  * A session id this server no longer holds, and cannot revive (see
@@ -437,15 +427,24 @@ export async function startMcpHttpServer(args: ServeArgs, logger: Logger): Promi
 		const ids = (await createVomeHomeClient(bootstrap, logger).listInstances())
 			.map((instance) => instance.id)
 			.filter((id) => id.length > 0);
+		// No home yet is a session, not a refusal. It was a 403 ("this token
+		// cannot reach any Home Assistant instance"), which turned away exactly
+		// the person the sign-in is for: a new account, whose first request is
+		// to create a home. The session has the account tools; every Home
+		// Assistant tool says how to get a home (instanceStamp.ts). A session
+		// revived from a home that is gone still stays expired.
 		if (ids.length === 0) {
-			throw new TokenError(
-				"This token cannot reach any Home Assistant instance. Check the token's instance scopes in the VomeHome portal under Account -> API tokens."
-			);
+			if (revivedOn) {
+				throw new ExpiredSessionError();
+			}
+			logger.info(`${clientName} opened a session with no home yet`);
+			return createToolContext(loadConfig(sessionEnv(token, "", [])), logger);
 		}
 		// A revived session goes back to the home it was on and only there: if
 		// the token can no longer reach it, the session stays expired rather
-		// than carrying on in another house.
-		if (revivedOn !== null) {
+		// than carrying on in another house. One revived from having no home
+		// (recorded as "") starts like a new session.
+		if (revivedOn) {
 			if (!ids.includes(revivedOn)) {
 				throw new ExpiredSessionError();
 			}
@@ -533,7 +532,12 @@ export async function startMcpHttpServer(args: ServeArgs, logger: Logger): Promi
 			return;
 		}
 
-		const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION });
+		// A client shows its model the instructions when the session opens, so a
+		// session with no home says so before the first Home Assistant call fails.
+		const server = new McpServer(
+			{ name: SERVER_NAME, version: SERVER_VERSION },
+			ctx.instances.sessionActiveId() === "" ? { instructions: NO_HOME_YET } : undefined
+		);
 		registerAllTools(withToolUsage(server, usage), ctx);
 
 		const remember = (sessionId: string): void => {
@@ -699,8 +703,6 @@ export async function startMcpHttpServer(args: ServeArgs, logger: Logger): Promi
 			// something actionable instead of a bare connection failure.
 			if (error instanceof ExpiredSessionError) {
 				sendRpcError(res, 404, -32001, message);
-			} else if (error instanceof TokenError) {
-				sendRpcError(res, error.status, -32002, message, challenge(true));
 			} else if (error instanceof VomeHomeError && (error.status === 401 || error.status === 403)) {
 				sendRpcError(
 					res,

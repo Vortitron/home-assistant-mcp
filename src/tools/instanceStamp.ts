@@ -4,7 +4,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolContext } from "./helpers.js";
 import { HaFailoverError, HaRestartingError } from "../ha/restClient.js";
 import { isNotRunning } from "../ha/restart.js";
-import { DIRECT_INSTANCE_ID } from "../vomehome/instances.js";
+import { DIRECT_INSTANCE_ID, NO_HOME_YET } from "../vomehome/instances.js";
 
 /**
  * Stamp every tool reply with which Home Assistant answered it.
@@ -220,6 +220,19 @@ function ownsInstanceArg(name: string, config: unknown): boolean {
 	return Boolean(shape && typeof shape === "object" && INSTANCE_ARG in shape);
 }
 
+/**
+ * True for a session through Vome that has no home: a new account on the
+ * hosted server. Never throws, since the wrapper must not fail a tool over
+ * a question about where it ran.
+ */
+function noHome(ctx: ToolContext, id: () => string): boolean {
+	try {
+		return (ctx.config as ToolContext["config"] | undefined)?.brokered === true && id() === "";
+	} catch {
+		return false;
+	}
+}
+
 function refusal(text: string): CallToolResult {
 	return { isError: true, content: [{ type: "text", text }] };
 }
@@ -398,6 +411,18 @@ export function withInstanceStamp(server: McpServer, ctx: ToolContext): McpServe
 		const stampedHandler = async (...args: unknown[]): Promise<CallToolResult> => {
 			let named: unknown;
 			let defaulted = false;
+			// A session with no home (a new account on the hosted server): every
+			// tool that works on a home gives the same answer, which says how to
+			// get one. Without this each tool failed in its own words, some with
+			// a portal 404 for a path with an empty id in it. The vomehome_*
+			// tools are how a home is listed, made and chosen, so they run.
+			if (
+				!name.startsWith("vomehome_") &&
+				noHome(ctx, () => ctx.instances.sessionActiveId()) &&
+				((args[0] ?? {}) as Record<string, unknown>)[INSTANCE_ARG] === undefined
+			) {
+				return refusal(NO_HOME_YET);
+			}
 			if (guarded || owned) {
 				const params = (args[0] ?? {}) as Record<string, unknown>;
 				named = params[INSTANCE_ARG];
@@ -432,6 +457,11 @@ export function withInstanceStamp(server: McpServer, ctx: ToolContext): McpServe
 				const result = (await (handler as (...a: unknown[]) => Promise<CallToolResult>)(
 					...args
 				)) as CallToolResult;
+				// No home, so no home to name: a stamp here read "target= —
+				// identity UNVERIFIED" under a list of no instances.
+				if (noHome(ctx, () => ctx.instances.activeId())) {
+					return result;
+				}
 				let stamp: Identity;
 				try {
 					stamp = await identity();

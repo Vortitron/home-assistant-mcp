@@ -325,13 +325,18 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 	// Active/default instance: the explicit VOMEHOME_INSTANCE_ID, else the first
 	// declared instance in VOMEHOME_INSTANCES.
 	const activeInstanceId = vomehomeInstanceId || (parsedInstances[0]?.id ?? "");
+	const hosted = parseBoolean(env.MCP_HOSTED, false);
 	// Brokered HA mode: the agent has a VomeHome token + at least one instance but
 	// no direct HA token, so all HA traffic must go through the (policed, audited)
 	// portal.
+	// The hosted server is brokered with no instance too: it has nothing else to
+	// be, and a key on an account with no home yet must still open a session,
+	// or the person who just signed up can never ask for their first home
+	// (vomehome_create_instance).
 	const brokered =
 		vomehomeToken.length > 0 &&
 		vomehomeUrl.length > 0 &&
-		activeInstanceId.length > 0 &&
+		(activeInstanceId.length > 0 || hosted) &&
 		haToken.length === 0;
 	// Permissions now live on the VomeHome API key and are enforced server-side
 	// per instance. So in brokered mode the client guards default to permissive
@@ -352,7 +357,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 		haUrl: stripTrailingSlashes((env.HA_URL ?? "").trim()),
 		haToken,
 		brokered,
-		hosted: parseBoolean(env.MCP_HOSTED, false),
+		hosted,
 		timeoutMs: parsePositiveInt(env.HA_TIMEOUT_MS, DEFAULT_TIMEOUT_MS),
 		maxResults: parsePositiveInt(env.MAX_RESULTS, DEFAULT_MAX_RESULTS),
 		logLevel: parseLogLevel(env.LOG_LEVEL),

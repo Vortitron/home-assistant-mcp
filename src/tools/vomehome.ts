@@ -316,8 +316,12 @@ export function registerVomeHomeTools(server: McpServer, ctx: ToolContext): void
 						"You created this instance, so this API key now has full Home Assistant access on it " +
 						"(ha:read, ha:write, ha:config, ha:files) and it is the active target — HA tools operate " +
 						"on it until you switch (vomehome_use_instance). Other keys on the account are unchanged. " +
-						"To keep this instance known across MCP restarts, add the id to VOMEHOME_INSTANCES " +
-						"(or a dedicated mcp.json server entry)."
+						"A new instance takes a few minutes to boot: call ha_wait_until_running before other ha_* tools. " +
+						// The hosted server lists the key's homes afresh for every session.
+						(ctx.config.hosted
+							? ""
+							: "To keep this instance known across MCP restarts, add the id to VOMEHOME_INSTANCES " +
+								"(or a dedicated mcp.json server entry).")
 				});
 			})
 	);

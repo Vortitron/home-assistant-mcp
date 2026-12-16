@@ -107,6 +107,34 @@ export function truncate<T>(items: T[], limit: number): Truncated<T> {
 	};
 }
 
+export interface Page<T> extends Truncated<T> {
+	offset: number;
+	/** Where the next page starts, present only when more rows follow. */
+	next_offset?: number;
+}
+
+/**
+ * One page of ``items``: skip ``offset``, take ``limit`` (never more than
+ * ``cap``). Unlike {@link truncate} a caller can reach every row by passing
+ * ``next_offset`` back, so a home with more than ``cap`` matches is not cut
+ * off at the first page.
+ */
+export function paginate<T>(items: T[], options: { offset?: number; limit?: number; cap: number }): Page<T> {
+	const cap = Math.max(1, options.cap);
+	const limit = Math.min(Math.max(1, options.limit ?? cap), cap);
+	const offset = Math.max(0, Math.floor(options.offset ?? 0));
+	const page = items.slice(offset, offset + limit);
+	const next = offset + page.length;
+	return {
+		items: page,
+		total: items.length,
+		returned: page.length,
+		offset,
+		truncated: next < items.length,
+		...(next < items.length ? { next_offset: next } : {})
+	};
+}
+
 export function getFriendlyName(attributes: Record<string, unknown>): string | undefined {
 	const value = attributes.friendly_name;
 	return typeof value === "string" ? value : undefined;

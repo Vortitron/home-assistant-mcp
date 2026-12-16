@@ -278,6 +278,68 @@ describe("ha_list_entities", () => {
 		const result = await server.call("ha_list_entities", { search: "kitchen" });
 		expect(jsonOf(result).returned).toBe(1);
 	});
+
+	it("pages past the cap with offset and next_offset", async () => {
+		const server = buildHarness({ env: { MAX_RESULTS: "2" }, rest: { getStates: async () => states as any } });
+		const first = jsonOf(await server.call("ha_list_entities", {}));
+		expect(first.returned).toBe(2);
+		expect(first.next_offset).toBe(2);
+		const second = jsonOf(await server.call("ha_list_entities", { offset: first.next_offset }));
+		expect(second.entities.map((entity: any) => entity.entity_id)).toEqual(["sensor.temp"]);
+		expect(second).not.toHaveProperty("next_offset");
+	});
+});
+
+describe("ha_get_entity_registry", () => {
+	// A Nibe heat pump registers hundreds of entities, most disabled; with a
+	// cap of 3 they stand in for "more than one reply holds".
+	const entries = [
+		{ entity_id: "sensor.nibe_bt1", platform: "nibe_heatpump", device_id: "nibe", disabled_by: "integration" },
+		{ entity_id: "sensor.nibe_bt2", platform: "nibe_heatpump", device_id: "nibe", disabled_by: null },
+		{ entity_id: "sensor.nibe_bt3", platform: "nibe_heatpump", device_id: "nibe", disabled_by: "integration" },
+		{ entity_id: "sensor.nibe_bt7", platform: "nibe_heatpump", device_id: "nibe", disabled_by: "user", hidden_by: "user" },
+		{ entity_id: "sensor.nibe_bt50", platform: "nibe_heatpump", device_id: "nibe", disabled_by: "integration" },
+		{ entity_id: "light.kitchen", platform: "hue", device_id: "lamp", area_id: null, disabled_by: null, original_name: "Kitchen" }
+	];
+	const ws = {
+		listEntities: async () => entries as any,
+		listAreas: async () => [{ area_id: "kitchen", name: "Kitchen" }] as any,
+		listDevices: async () => [{ id: "lamp", area_id: "kitchen" }, { id: "nibe", area_id: null }] as any
+	};
+
+	it("lists one platform's disabled entities in pages that reach every one", async () => {
+		const server = buildHarness({ env: { MAX_RESULTS: "3" }, ws });
+		const first = jsonOf(await server.call("ha_get_entity_registry", { platform: "NIBE_heatpump", disabled: true, limit: 2 }));
+		expect(first.total).toBe(4);
+		expect(first.entities.map((e: any) => e.entity_id)).toEqual(["sensor.nibe_bt1", "sensor.nibe_bt3"]);
+		expect(first.truncated).toBe(true);
+		expect(first.next_offset).toBe(2);
+		const second = jsonOf(
+			await server.call("ha_get_entity_registry", { platform: "nibe_heatpump", disabled: true, offset: first.next_offset })
+		);
+		expect(second.entities.map((e: any) => e.entity_id)).toEqual(["sensor.nibe_bt7", "sensor.nibe_bt50"]);
+		expect(second.truncated).toBe(false);
+		expect(second).not.toHaveProperty("next_offset");
+	});
+
+	it("never returns more than the configured cap, however large the limit", async () => {
+		const server = buildHarness({ env: { MAX_RESULTS: "3" }, ws });
+		const payload = jsonOf(await server.call("ha_get_entity_registry", { limit: 100 }));
+		expect(payload.returned).toBe(3);
+		expect(payload.next_offset).toBe(3);
+	});
+
+	it("filters enabled-only, hidden, device, search and an area inherited from the device", async () => {
+		const server = buildHarness({ ws });
+		const ids = async (args: Record<string, unknown>) =>
+			jsonOf(await server.call("ha_get_entity_registry", args)).entities.map((e: any) => e.entity_id);
+		expect(await ids({ platform: "nibe_heatpump", disabled: false })).toEqual(["sensor.nibe_bt2"]);
+		expect(await ids({ platform: "nibe_heatpump", include_disabled: false })).toEqual(["sensor.nibe_bt2"]);
+		expect(await ids({ hidden: true })).toEqual(["sensor.nibe_bt7"]);
+		expect(await ids({ device_id: "lamp" })).toEqual(["light.kitchen"]);
+		expect(await ids({ search: "kitchen" })).toEqual(["light.kitchen"]);
+		expect(await ids({ area: "Kitchen" })).toEqual(["light.kitchen"]);
+	});
 });
 
 describe("ha_render_template", () => {

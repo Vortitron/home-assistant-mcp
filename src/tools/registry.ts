@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { HaWsClient } from "../ha/wsClient.js";
 import type { HaArea } from "../ha/types.js";
-import { jsonResult, runTool, truncate, type ToolContext } from "./helpers.js";
+import { jsonResult, paginate, runTool, type ToolContext } from "./helpers.js";
 
 /** Resolve an area query (id or name, case-insensitive) to an area_id. */
 export function findAreaId(areas: HaArea[], query: string): string | undefined {
@@ -86,11 +86,17 @@ export function registerRegistryTools(server: McpServer, ctx: ToolContext): void
 				search: z
 					.string()
 					.optional()
-					.describe("Case-insensitive substring matched against name, manufacturer and model.")
+					.describe("Case-insensitive substring matched against name, manufacturer and model."),
+				offset: z
+					.number()
+					.int()
+					.min(0)
+					.optional()
+					.describe("Skip this many matching devices; pass next_offset from the previous reply.")
 			},
 			annotations: { readOnlyHint: true, openWorldHint: true }
 		},
-		async ({ area, search }) =>
+		async ({ area, search, offset }) =>
 			runTool(ctx.logger, "ha_list_devices", async () => {
 				const devices = await ctx.ws.listDevices();
 				let areaId: string | undefined;
@@ -117,7 +123,7 @@ export function registerRegistryTools(server: McpServer, ctx: ToolContext): void
 					}
 					return true;
 				});
-				const limited = truncate(filtered, ctx.config.maxResults);
+				const limited = paginate(filtered, { offset, cap: ctx.config.maxResults });
 				const rows = limited.items.map((device) => ({
 					id: device.id,
 					name: device.name_by_user ?? device.name ?? null,
@@ -129,7 +135,9 @@ export function registerRegistryTools(server: McpServer, ctx: ToolContext): void
 				return jsonResult({
 					total: limited.total,
 					returned: limited.returned,
+					offset: limited.offset,
 					truncated: limited.truncated,
+					...(limited.next_offset !== undefined ? { next_offset: limited.next_offset } : {}),
 					devices: rows
 				});
 			})
@@ -140,21 +148,72 @@ export function registerRegistryTools(server: McpServer, ctx: ToolContext): void
 		{
 			title: "Get entity registry",
 			description:
-				"Inspect the entity registry: platform, area, device, unique-id metadata, icon, labels, categories (scope → category_id) and whether entities are disabled or hidden. Useful for finding disabled entities or the area/device an entity belongs to.",
+				"Inspect the entity registry: platform, area, device, unique-id metadata, icon, labels, categories " +
+				"(scope → category_id) and whether entities are disabled or hidden. This is the only listing that " +
+				"shows disabled entities (they have no state, so ha_list_entities never sees them). Filter by " +
+				"platform (the integration, e.g. 'nibe_heatpump'), device, area, domain, a search string and " +
+				"disabled/hidden, then page with offset and the reply's next_offset: a big home has more entries " +
+				"than one reply holds.",
 			inputSchema: {
 				entity_id: z.string().optional().describe("Exact entity_id to look up."),
 				domain: z.string().optional().describe("Filter to a single domain, e.g. 'light'."),
+				platform: z
+					.string()
+					.optional()
+					.describe("The integration that owns the entity, e.g. 'nibe_heatpump', 'zha', 'template' (case-insensitive)."),
+				device_id: z.string().optional().describe("Only entities of this device (ha_list_devices gives ids)."),
+				area: z
+					.string()
+					.optional()
+					.describe("Area id or name; an entity with no area of its own inherits its device's."),
+				search: z
+					.string()
+					.optional()
+					.describe("Case-insensitive substring matched against entity_id, name and original_name."),
+				disabled: z
+					.boolean()
+					.optional()
+					.describe("true: only disabled entities. false: only enabled ones. Omit for both."),
+				hidden: z
+					.boolean()
+					.optional()
+					.describe("true: only hidden entities. false: only visible ones. Omit for both."),
 				include_disabled: z
 					.boolean()
 					.optional()
-					.describe("Include disabled entities (default true).")
+					.describe("Older spelling: false is the same as disabled=false. Ignored when disabled is given."),
+				offset: z
+					.number()
+					.int()
+					.min(0)
+					.optional()
+					.describe("Skip this many matching entries; pass next_offset from the previous reply."),
+				limit: z
+					.number()
+					.int()
+					.positive()
+					.optional()
+					.describe(`Most entries to return (default and ceiling ${ctx.config.maxResults}).`)
 			},
 			annotations: { readOnlyHint: true, openWorldHint: true }
 		},
-		async ({ entity_id, domain, include_disabled }) =>
+		async ({ entity_id, domain, platform, device_id, area, search, disabled, hidden, include_disabled, offset, limit }) =>
 			runTool(ctx.logger, "ha_get_entity_registry", async () => {
 				const entries = await ctx.ws.listEntities();
-				const includeDisabled = include_disabled ?? true;
+
+				let areaId: string | undefined;
+				let areaMap: Map<string, string | null> | undefined;
+				if (area) {
+					areaId = findAreaId(await ctx.ws.listAreas(), area);
+					if (!areaId) {
+						return jsonResult({ total: 0, returned: 0, offset: 0, truncated: false, entities: [], note: `No area matched '${area}'.` });
+					}
+					areaMap = await buildEntityAreaMap(ctx.ws);
+				}
+
+				const wantDisabled = disabled ?? (include_disabled === false ? false : undefined);
+				const wantPlatform = platform?.trim().toLowerCase();
+				const needle = search?.trim().toLowerCase();
 				const filtered = entries.filter((entry) => {
 					if (entity_id && entry.entity_id !== entity_id) {
 						return false;
@@ -162,13 +221,34 @@ export function registerRegistryTools(server: McpServer, ctx: ToolContext): void
 					if (domain && !entry.entity_id.startsWith(`${domain}.`)) {
 						return false;
 					}
-					if (!includeDisabled && entry.disabled_by) {
+					if (wantPlatform && (entry.platform ?? "").toLowerCase() !== wantPlatform) {
 						return false;
+					}
+					if (device_id && entry.device_id !== device_id) {
+						return false;
+					}
+					if (areaId && areaMap && areaMap.get(entry.entity_id) !== areaId) {
+						return false;
+					}
+					if (wantDisabled !== undefined && Boolean(entry.disabled_by) !== wantDisabled) {
+						return false;
+					}
+					if (hidden !== undefined && Boolean(entry.hidden_by) !== hidden) {
+						return false;
+					}
+					if (needle) {
+						const haystack = [entry.entity_id, entry.name, entry.original_name]
+							.filter((value): value is string => typeof value === "string")
+							.join(" ")
+							.toLowerCase();
+						if (!haystack.includes(needle)) {
+							return false;
+						}
 					}
 					return true;
 				});
-				const limited = truncate(filtered, ctx.config.maxResults);
-				const rows = limited.items.map((entry) => ({
+				const page = paginate(filtered, { offset, limit, cap: ctx.config.maxResults });
+				const rows = page.items.map((entry) => ({
 					entity_id: entry.entity_id,
 					platform: entry.platform ?? null,
 					// Promised by this tool's description, and the only way to see
@@ -185,9 +265,11 @@ export function registerRegistryTools(server: McpServer, ctx: ToolContext): void
 					hidden_by: entry.hidden_by ?? null
 				}));
 				return jsonResult({
-					total: limited.total,
-					returned: limited.returned,
-					truncated: limited.truncated,
+					total: page.total,
+					returned: page.returned,
+					offset: page.offset,
+					truncated: page.truncated,
+					...(page.next_offset !== undefined ? { next_offset: page.next_offset } : {}),
 					entities: rows
 				});
 			})

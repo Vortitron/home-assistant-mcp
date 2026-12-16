@@ -77,13 +77,13 @@ settings gives an AI app on Home Assistant's own server those tools too.
 | Tool | Description |
 | --- | --- |
 | `ha_get_config` | Core config: version, location, time zone, loaded components. |
-| `ha_list_entities` | List entities (filter by domain, free-text search, area). |
+| `ha_list_entities` | List entities (filter by domain, free-text search, area; pages with `offset`). |
 | `ha_get_state` | Full state + attributes for one or more entities. |
 | `ha_get_history` | Historical state changes over a time window. Given only a start time, it runs up to now (Home Assistant alone stops 24 hours after the start); `ha_get_logbook` does the same. |
 | `ha_list_services` | Available services (and their fields for a given domain). |
 | `ha_list_areas` | Areas (rooms/zones) with their floor, icon, aliases and labels, and the floors themselves. |
-| `ha_list_devices` | Device registry (filter by area / search). |
-| `ha_get_entity_registry` | Registry metadata: platform, area, device, disabled/hidden. |
+| `ha_list_devices` | Device registry (filter by area / search; pages with `offset`). |
+| `ha_get_entity_registry` | Registry metadata: platform, area, device, disabled/hidden. Filters by platform, device, area, search and disabled/hidden, and pages with `offset`, so a big integration's disabled entities can all be listed. |
 | `ha_render_template` | Render a Jinja2 template against live state. |
 | `ha_list_helpers` | List stored helpers (input_boolean, input_number, counter, timer, …). |
 | `ha_list_automations` | Automations with entity_id, unique id, state, last-triggered. |

@@ -3,7 +3,7 @@ import { downsample } from "../ha/pixels.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { HaState } from "../ha/types.js";
 import { HaApiError } from "../ha/restClient.js";
-import { getFriendlyName, jsonResult, runTool, truncate, type ToolContext } from "./helpers.js";
+import { getFriendlyName, jsonResult, paginate, runTool, type ToolContext } from "./helpers.js";
 import { buildEntityAreaMap, findAreaId } from "./registry.js";
 
 function compactState(state: HaState): Record<string, unknown> {
@@ -60,7 +60,7 @@ export function registerStateTools(server: McpServer, ctx: ToolContext): void {
 		{
 			title: "List entities",
 			description:
-				"List entities with their current state. Filter by domain (e.g. 'light'), a free-text search over entity_id and friendly name, and/or an area (id or name). This is the fastest way to discover what exists before calling services or editing automations.",
+				"List entities with their current state. Filter by domain (e.g. 'light'), a free-text search over entity_id and friendly name, and/or an area (id or name). This is the fastest way to discover what exists before calling services or editing automations. Disabled entities have no state and are not listed here: use ha_get_entity_registry with disabled=true. A long list pages: pass the reply's next_offset as offset.",
 			inputSchema: {
 				domain: z.string().optional().describe("Restrict to one domain, e.g. 'light', 'sensor'."),
 				search: z
@@ -69,6 +69,12 @@ export function registerStateTools(server: McpServer, ctx: ToolContext): void {
 					.describe("Case-insensitive substring matched against entity_id and friendly_name."),
 				area: z.string().optional().describe("Area id or name to filter by."),
 				limit: z.number().int().positive().optional().describe("Maximum rows to return."),
+				offset: z
+					.number()
+					.int()
+					.min(0)
+					.optional()
+					.describe("Skip this many matching rows; pass next_offset from the previous reply."),
 				include_attributes: z
 					.boolean()
 					.optional()
@@ -76,7 +82,7 @@ export function registerStateTools(server: McpServer, ctx: ToolContext): void {
 			},
 			annotations: { readOnlyHint: true, openWorldHint: true }
 		},
-		async ({ domain, search, area, limit, include_attributes }) =>
+		async ({ domain, search, area, limit, offset, include_attributes }) =>
 			runTool(ctx.logger, "ha_list_entities", async () => {
 				const states = await ctx.rest.getStates();
 				const needle = search?.trim().toLowerCase();
@@ -108,15 +114,16 @@ export function registerStateTools(server: McpServer, ctx: ToolContext): void {
 					return true;
 				});
 
-				const effectiveLimit = Math.min(limit ?? ctx.config.maxResults, ctx.config.maxResults);
-				const limited = truncate(filtered, effectiveLimit);
+				const limited = paginate(filtered, { offset, limit, cap: ctx.config.maxResults });
 				const rows = limited.items.map((state) =>
 					include_attributes ? state : compactState(state)
 				);
 				return jsonResult({
 					total: limited.total,
 					returned: limited.returned,
+					offset: limited.offset,
 					truncated: limited.truncated,
+					...(limited.next_offset !== undefined ? { next_offset: limited.next_offset } : {}),
 					entities: rows
 				});
 			})

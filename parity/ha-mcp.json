@@ -1,0 +1,1735 @@
+{
+	"about": "Every homeassistant-ai/ha-mcp tool mapped to ours. status: covered (we do it), partial (we do some of it; note says what not), gap (we can't), not-wanted (deliberately not; note says why), unreviewed (new, needs a status). weight 1-3: how much a user would miss it. params: what was last reviewed, stamped by scripts/ha-mcp-parity.py --accept. Check: python3 -I scripts/ha-mcp-parity.py --gaps",
+	"reviewed_against": "c815887 2026-12-17",
+	"reviewed_on": "2026-12-17",
+	"tools": {
+		"ha_bulk_control": {
+			"status": "partial",
+			"weight": 1,
+			"ours": [
+				"ha_call_service"
+			],
+			"note": "one service over many entity_ids works; no mixed batch of different calls, no dry run, no per-operation state verification",
+			"params": {
+				"operations": [],
+				"parallel": [],
+				"selector": [],
+				"action": [],
+				"parameters": [],
+				"timeout_seconds": [],
+				"validate_first": [],
+				"dry_run": []
+			},
+			"summary": "Manage explicit operations or one deterministic structural bulk action."
+		},
+		"ha_call_event": {
+			"status": "covered",
+			"ours": [
+				"ha_fire_event"
+			],
+			"note": "",
+			"params": {
+				"event_type": [],
+				"data": []
+			},
+			"summary": "Execute a custom event on the Home Assistant event bus."
+		},
+		"ha_call_service": {
+			"status": "partial",
+			"weight": 2,
+			"ours": [
+				"ha_call_service",
+				"ha_supervisor_api"
+			],
+			"note": "no generic WebSocket command escape hatch (ws_command); the portal already passes namespaced WS commands under the read/write/config scope rules, so this is a tool, not a broker change",
+			"params": {
+				"domain": [],
+				"service": [],
+				"entity_id": [],
+				"data": [],
+				"return_response": [],
+				"wait": [],
+				"verbose": [],
+				"result_fields": [],
+				"result_attribute_keys": [],
+				"ws_command": []
+			},
+			"summary": "Call any Home Assistant service or WebSocket command: the catch-all escape hatch."
+		},
+		"ha_config_delete_dashboard": {
+			"status": "covered",
+			"ours": [
+				"ha_delete_dashboard"
+			],
+			"note": "",
+			"params": {
+				"url_path": []
+			},
+			"summary": "Delete a storage-mode dashboard completely."
+		},
+		"ha_config_delete_dashboard_resource": {
+			"status": "gap",
+			"weight": 2,
+			"ours": [],
+			"note": "no Lovelace resource tools (lovelace/resources/*): an agent can't register a custom card's JS",
+			"params": {
+				"resource_id": []
+			},
+			"summary": "Delete a dashboard resource."
+		},
+		"ha_config_get_automation": {
+			"status": "covered",
+			"ours": [
+				"ha_get_automation"
+			],
+			"note": "",
+			"params": {
+				"entity_id": [],
+				"hash_only": []
+			},
+			"summary": "Get a Home Assistant automation's configuration."
+		},
+		"ha_config_get_calendar_events": {
+			"status": "covered",
+			"ours": [
+				"ha_call_service"
+			],
+			"note": "calendar.get_events with return_response",
+			"params": {
+				"entity_id": [],
+				"start": [],
+				"end": [],
+				"max_results": []
+			},
+			"summary": "Get calendar events from a calendar entity within a time range."
+		},
+		"ha_config_get_category": {
+			"status": "covered",
+			"ours": [
+				"ha_list_categories"
+			],
+			"note": "",
+			"params": {
+				"scope": [],
+				"category_id": []
+			},
+			"summary": "Get category info - list all categories for a scope or get a specific one by ID."
+		},
+		"ha_config_get_dashboard": {
+			"status": "partial",
+			"weight": 1,
+			"ours": [
+				"ha_get_dashboard",
+				"ha_list_dashboards"
+			],
+			"note": "reads whole configs; no search for cards by entity/type across dashboards",
+			"params": {
+				"url_path": [],
+				"list_only": [],
+				"force_reload": [],
+				"entity_id": [],
+				"card_type": [],
+				"heading": [],
+				"include_config": [],
+				"include_screenshot": [],
+				"view_path": [],
+				"query": [],
+				"describe": []
+			},
+			"summary": "Get Lovelace dashboards: list them, read one config, or search their cards."
+		},
+		"ha_config_get_label": {
+			"status": "covered",
+			"ours": [
+				"ha_list_labels"
+			],
+			"note": "",
+			"params": {
+				"label_id": []
+			},
+			"summary": "Get label info - list all labels or get a specific one by ID."
+		},
+		"ha_config_get_scene": {
+			"status": "gap",
+			"weight": 3,
+			"ours": [],
+			"note": "no scene tools: scenes are a core 'build my home' object (config/scene/config/*), only reachable by editing scenes.yaml",
+			"params": {
+				"scene_id": [],
+				"query": [],
+				"search_in_config": [],
+				"limit": [],
+				"offset": []
+			},
+			"summary": "Get a scene's complete configuration, or list and search scenes without scene_id."
+		},
+		"ha_config_get_script": {
+			"status": "covered",
+			"ours": [
+				"ha_get_script"
+			],
+			"note": "",
+			"params": {
+				"script_id": []
+			},
+			"summary": "Get Home Assistant script configuration."
+		},
+		"ha_config_get_yaml": {
+			"status": "covered",
+			"ours": [
+				"ha_read_config_file"
+			],
+			"note": "file-level, not key-level",
+			"params": {
+				"yaml_path": [],
+				"file": [],
+				"include_content": [],
+				"include_parsed": []
+			},
+			"summary": "Get the current YAML fragment under a key, from one config file or across a glob."
+		},
+		"ha_config_list_dashboard_resources": {
+			"status": "gap",
+			"weight": 2,
+			"ours": [],
+			"note": "see ha_config_delete_dashboard_resource",
+			"params": {
+				"include_content": [],
+				"include_hash": [],
+				"limit": [],
+				"offset": []
+			},
+			"summary": "List Lovelace dashboard resources (custom cards, themes, CSS/JS)."
+		},
+		"ha_config_list_groups": {
+			"status": "covered",
+			"ours": [
+				"ha_list_entities"
+			],
+			"note": "domain=group",
+			"params": {
+				"limit": [],
+				"offset": []
+			},
+			"summary": "List Home Assistant entity groups with their member entities."
+		},
+		"ha_config_list_helpers": {
+			"status": "partial",
+			"weight": 2,
+			"ours": [
+				"ha_list_helpers",
+				"ha_list_config_entries"
+			],
+			"note": "input_*, counter, timer, schedule only; config-flow helpers (template, utility_meter, derivative, threshold, group, ...) are separate config entries with no helper-shaped view",
+			"params": {
+				"helper_type": [
+					"all"
+				],
+				"limit": [],
+				"offset": [],
+				"describe": [],
+				"menu_choice": [],
+				"helper_id": [],
+				"catalog": [],
+				"category": []
+			},
+			"summary": "List Home Assistant helpers of a specific type with their configurations."
+		},
+		"ha_config_remove_automation": {
+			"status": "covered",
+			"ours": [
+				"ha_delete_automation"
+			],
+			"note": "",
+			"params": {
+				"entity_id": [],
+				"wait": []
+			},
+			"summary": "Delete a Home Assistant automation permanently."
+		},
+		"ha_config_remove_calendar_event": {
+			"status": "gap",
+			"weight": 1,
+			"ours": [],
+			"note": "calendar/event/delete is WS-only",
+			"params": {
+				"entity_id": [],
+				"uid": [],
+				"recurrence_id": [],
+				"recurrence_range": [
+					"THISANDFUTURE"
+				]
+			},
+			"summary": "Delete an event from a calendar."
+		},
+		"ha_config_remove_category": {
+			"status": "covered",
+			"ours": [
+				"ha_delete_category"
+			],
+			"note": "",
+			"params": {
+				"scope": [],
+				"category_id": []
+			},
+			"summary": "Delete a Home Assistant category."
+		},
+		"ha_config_remove_group": {
+			"status": "covered",
+			"ours": [
+				"ha_call_service"
+			],
+			"note": "group.remove",
+			"params": {
+				"object_id": [],
+				"wait": []
+			},
+			"summary": "Remove a service-based Home Assistant entity group via the group.remove service."
+		},
+		"ha_config_remove_label": {
+			"status": "covered",
+			"ours": [
+				"ha_delete_label"
+			],
+			"note": "",
+			"params": {
+				"label_id": []
+			},
+			"summary": "Delete a Home Assistant label."
+		},
+		"ha_config_remove_scene": {
+			"status": "gap",
+			"weight": 3,
+			"ours": [],
+			"note": "see ha_config_get_scene",
+			"params": {
+				"scene_id": [],
+				"wait": []
+			},
+			"summary": "Delete a Home Assistant scene."
+		},
+		"ha_config_remove_script": {
+			"status": "covered",
+			"ours": [
+				"ha_delete_script"
+			],
+			"note": "",
+			"params": {
+				"script_id": [],
+				"wait": []
+			},
+			"summary": "Delete a Home Assistant script."
+		},
+		"ha_config_set_automation": {
+			"status": "partial",
+			"weight": 2,
+			"ours": [
+				"ha_set_automation",
+				"ha_trigger_automation"
+			],
+			"note": "create/update covered; no config_hash guard against overwriting a concurrent edit, no best-practice checker, no python_transform partial edit",
+			"params": {
+				"config": [],
+				"entity_id": [],
+				"python_transform": [],
+				"config_hash": [],
+				"force_replace": [],
+				"take_control_of_blueprint": [],
+				"category": [],
+				"wait": [],
+				"enabled": [],
+				"run_actions": [],
+				"run_sequence": [],
+				"variables": [],
+				"MandatoryBPS": [],
+				"BestPracticeKey": []
+			},
+			"summary": "Create or update a Home Assistant automation."
+		},
+		"ha_config_set_calendar_event": {
+			"status": "partial",
+			"weight": 1,
+			"ours": [
+				"ha_call_service"
+			],
+			"note": "calendar.create_event creates; updating an event (calendar/event/update) is WS-only",
+			"params": {
+				"entity_id": [],
+				"summary": [],
+				"start": [],
+				"end": [],
+				"description": [],
+				"location": [],
+				"rrule": [],
+				"uid": [],
+				"recurrence_id": [],
+				"recurrence_range": [
+					"THISANDFUTURE"
+				]
+			},
+			"summary": "Create a new event in a calendar, or update an existing one."
+		},
+		"ha_config_set_category": {
+			"status": "covered",
+			"ours": [
+				"ha_set_category"
+			],
+			"note": "",
+			"params": {
+				"scope": [],
+				"name": [],
+				"category_id": [],
+				"icon": []
+			},
+			"summary": "Create or update a Home Assistant category."
+		},
+		"ha_config_set_dashboard": {
+			"status": "covered",
+			"ours": [
+				"ha_save_dashboard",
+				"ha_create_dashboard",
+				"ha_update_dashboard"
+			],
+			"note": "no config_hash guard or patch-style edit",
+			"params": {
+				"url_path": [],
+				"config": [],
+				"python_transform": [],
+				"config_hash": [],
+				"force_replace": [],
+				"title": [],
+				"icon": [],
+				"require_admin": [],
+				"show_in_sidebar": [],
+				"MandatoryBPS": [],
+				"BestPracticeKey": [],
+				"return_screenshot": [],
+				"view_path": [],
+				"patch": []
+			},
+			"summary": "Create or update a Home Assistant dashboard."
+		},
+		"ha_config_set_dashboard_resource": {
+			"status": "gap",
+			"weight": 2,
+			"ours": [],
+			"note": "see ha_config_delete_dashboard_resource",
+			"params": {
+				"content": [],
+				"url": [],
+				"resource_type": [],
+				"resource_id": [],
+				"edits": [],
+				"config_hash": []
+			},
+			"summary": "Create or update a dashboard resource (inline code or external URL)."
+		},
+		"ha_config_set_group": {
+			"status": "covered",
+			"ours": [
+				"ha_call_service"
+			],
+			"note": "group.set",
+			"params": {
+				"object_id": [],
+				"entities": [],
+				"name": [],
+				"icon": [],
+				"all_on": [],
+				"add_entities": [],
+				"remove_entities": [],
+				"wait": []
+			},
+			"summary": "Create or update a service-based Home Assistant entity group via the group.set service."
+		},
+		"ha_config_set_helper": {
+			"status": "partial",
+			"weight": 2,
+			"ours": [
+				"ha_set_helper",
+				"ha_config_flow",
+				"ha_config_entry_options"
+			],
+			"note": "config-flow helpers only through the raw config flow, so an agent has to know the flow's steps",
+			"params": {
+				"helper_type": [
+					"config_subentry"
+				],
+				"name": [],
+				"helper_id": [],
+				"entry_id": [],
+				"subentry_type": [],
+				"subentry_id": [],
+				"icon": [],
+				"area_id": [],
+				"labels": [],
+				"category": [],
+				"config": [],
+				"menu_choice": [],
+				"flow_id": [],
+				"abort": [],
+				"wait": [],
+				"action": [
+					"create",
+					"update"
+				],
+				"MandatoryBPS": [],
+				"BestPracticeKey": []
+			},
+			"summary": "Create or update Home Assistant helpers: storage types, every helper"
+		},
+		"ha_config_set_label": {
+			"status": "covered",
+			"ours": [
+				"ha_set_label"
+			],
+			"note": "",
+			"params": {
+				"name": [],
+				"label_id": [],
+				"color": [],
+				"icon": [],
+				"description": [],
+				"areas": []
+			},
+			"summary": "Create or update a Home Assistant label."
+		},
+		"ha_config_set_scene": {
+			"status": "gap",
+			"weight": 3,
+			"ours": [],
+			"note": "see ha_config_get_scene; includes capturing current device states into a scene",
+			"params": {
+				"scene_id": [],
+				"config": [],
+				"python_transform": [],
+				"capture_entities": [],
+				"capture_devices": [],
+				"config_hash": [],
+				"force_replace": [],
+				"category": [],
+				"wait": [],
+				"activate": [],
+				"MandatoryBPS": [],
+				"BestPracticeKey": []
+			},
+			"summary": "Create or update a Home Assistant scene."
+		},
+		"ha_config_set_script": {
+			"status": "covered",
+			"ours": [
+				"ha_set_script"
+			],
+			"note": "",
+			"params": {
+				"script_id": [],
+				"config": [],
+				"python_transform": [],
+				"config_hash": [],
+				"force_replace": [],
+				"take_control_of_blueprint": [],
+				"category": [],
+				"wait": [],
+				"run": [
+					"start",
+					"stop"
+				],
+				"run_sequence": [],
+				"variables": [],
+				"MandatoryBPS": [],
+				"BestPracticeKey": []
+			},
+			"summary": "Create or update a Home Assistant script."
+		},
+		"ha_config_set_yaml": {
+			"status": "covered",
+			"ours": [
+				"ha_edit_config_file",
+				"ha_write_config_file"
+			],
+			"note": "ours checks the config and restores on failure",
+			"params": {
+				"yaml_path": [],
+				"action": [
+					"add",
+					"remove",
+					"replace"
+				],
+				"content": [],
+				"file": [],
+				"confirm_token": [],
+				"MandatoryBPS": [],
+				"BestPracticeKey": []
+			},
+			"summary": "Update raw YAML configuration in configuration.yaml, package files, or themes/*.yaml (LAST RESORT)."
+		},
+		"ha_delete_file": {
+			"status": "covered",
+			"ours": [
+				"ha_delete_config_file"
+			],
+			"note": "",
+			"params": {
+				"path": [],
+				"confirm": []
+			},
+			"summary": "Delete a file from allowed directories in the Home Assistant config."
+		},
+		"ha_dev_manage_mcp_server": {
+			"status": "not-wanted",
+			"ours": [],
+			"note": "settings live in the API key's scopes on the portal and the client's own permission rules, not in an MCP tool the agent can change",
+			"params": {
+				"action": [
+					"approve",
+					"deny",
+					"export_settings",
+					"get_backup_config",
+					"get_policy",
+					"import_settings",
+					"info",
+					"list",
+					"list_pending",
+					"list_tools",
+					"reset",
+					"restart",
+					"set",
+					"set_backup_config",
+					"set_policy",
+					"set_tool"
+				],
+				"token": [],
+				"setting": [],
+				"value": [],
+				"tool": [],
+				"state": [
+					"disabled",
+					"enabled",
+					"pinned"
+				],
+				"llm_api": [],
+				"gated": [],
+				"policy": [],
+				"expected_version": [],
+				"backup": [],
+				"settings_file": []
+			},
+			"summary": "Manage the running ha-mcp server and its settings (developer mode)."
+		},
+		"ha_eval_template": {
+			"status": "partial",
+			"weight": 1,
+			"ours": [
+				"ha_render_template",
+				"ha_watch_states"
+			],
+			"note": "template render covered; testing an automation condition or waiting on a trigger not",
+			"params": {
+				"template": [],
+				"condition": [],
+				"trigger": [],
+				"variables": [],
+				"strict": [],
+				"timeout": [],
+				"report_errors": []
+			},
+			"summary": "Execute a Jinja2 template render, an automation condition check, or a trigger wait, in Home Assistant."
+		},
+		"ha_get_app": {
+			"status": "covered",
+			"ours": [
+				"ha_supervisor_api"
+			],
+			"note": "store/add-on info, changelog and docs through the Supervisor API",
+			"params": {
+				"source": [
+					"available",
+					"installed",
+					"registries"
+				],
+				"slug": [],
+				"include_stats": [],
+				"repository": [],
+				"query": [],
+				"include": [
+					"availability",
+					"changelog",
+					"documentation",
+					"options_check"
+				]
+			},
+			"summary": "Get installed or available Home Assistant apps (add-ons), or details for one."
+		},
+		"ha_get_automation_traces": {
+			"status": "covered",
+			"ours": [
+				"ha_list_traces",
+				"ha_get_trace"
+			],
+			"note": "",
+			"params": {
+				"entity_id": [],
+				"domain": [
+					"automation",
+					"script"
+				],
+				"item_id": [],
+				"run_id": [],
+				"context_id": [],
+				"limit": [],
+				"detailed": [],
+				"sections": [],
+				"offset": [],
+				"order": [
+					"newest",
+					"oldest"
+				]
+			},
+			"summary": "Get execution traces for automations and scripts to debug issues."
+		},
+		"ha_get_camera_image": {
+			"status": "covered",
+			"ours": [
+				"ha_camera_image",
+				"ha_camera_frame"
+			],
+			"note": "",
+			"params": {
+				"entity_id": [],
+				"width": [],
+				"height": []
+			},
+			"summary": "Get a snapshot image from a Home Assistant camera or image entity."
+		},
+		"ha_get_dashboard_screenshot": {
+			"status": "gap",
+			"weight": 2,
+			"ours": [
+				"ha_view_snapshot"
+			],
+			"note": "ours returns the view's data, not a rendered picture; an agent can't see what its card edit looks like",
+			"params": {
+				"dashboard_path": [],
+				"url_path": [],
+				"view_path": [],
+				"width": [],
+				"height": [
+					"auto"
+				],
+				"viewport_presets": [],
+				"orientation": [],
+				"zoom": [],
+				"wait_ms": [],
+				"full_page": [],
+				"theme": [],
+				"dark_mode": [],
+				"language": [],
+				"image_format": [],
+				"render_timeout_seconds": []
+			},
+			"summary": "Get rendered images of a Home Assistant Lovelace dashboard view."
+		},
+		"ha_get_device": {
+			"status": "covered",
+			"ours": [
+				"ha_list_devices"
+			],
+			"note": "",
+			"params": {
+				"device_id": [],
+				"entity_id": [],
+				"integration": [],
+				"area_id": [],
+				"manufacturer": [],
+				"limit": [],
+				"offset": [],
+				"detail_level": [
+					"full",
+					"summary"
+				]
+			},
+			"summary": "Get device information with pagination, including Zigbee (ZHA/Z2M) and Z-Wave JS devices."
+		},
+		"ha_get_entity": {
+			"status": "covered",
+			"ours": [
+				"ha_get_entity_registry",
+				"ha_expose_entities"
+			],
+			"note": "",
+			"params": {
+				"entity_id": [],
+				"unique_id": [],
+				"domain": [],
+				"platform": [],
+				"exposed_to": []
+			},
+			"summary": "Get entity registry entries, or without an entity the registry settings and exposed entities."
+		},
+		"ha_get_hacs_info": {
+			"status": "partial",
+			"weight": 1,
+			"ours": [
+				"ha_hacs_info",
+				"ha_hacs_list_repositories"
+			],
+			"note": "no removed/critical lists or release lists",
+			"params": {
+				"action": [
+					"critical",
+					"detect",
+					"download_source",
+					"info",
+					"removed",
+					"search"
+				],
+				"query": [],
+				"category": [],
+				"status": [],
+				"source": [
+					"catalog",
+					"custom"
+				],
+				"installed_only": [],
+				"max_results": [],
+				"offset": [],
+				"repository_id": [],
+				"include_releases": [],
+				"repository": []
+			},
+			"summary": "Get data from Home Assistant's Marketplace, what HACS became in 2026.11."
+		},
+		"ha_get_history": {
+			"status": "covered",
+			"ours": [
+				"ha_get_history",
+				"ha_get_statistics"
+			],
+			"note": "",
+			"params": {
+				"entity_ids": [],
+				"source": [
+					"history",
+					"statistics"
+				],
+				"start_time": [],
+				"end_time": [],
+				"minimal_response": [],
+				"no_attributes": [],
+				"significant_changes_only": [],
+				"limit": [],
+				"offset": [],
+				"period": [],
+				"statistic_types": [],
+				"order": [
+					"asc",
+					"desc"
+				],
+				"summary": [],
+				"fields": [],
+				"include_schema": [],
+				"core_options": [],
+				"target": []
+			},
+			"summary": "Get historical data from Home Assistant's recorder."
+		},
+		"ha_get_integration": {
+			"status": "partial",
+			"weight": 2,
+			"ours": [
+				"ha_list_config_entries",
+				"ha_list_config_subentries",
+				"ha_config_entry_options"
+			],
+			"note": "no integration diagnostics download",
+			"params": {
+				"entry_id": [],
+				"query": [],
+				"domain": [],
+				"integration_type": [],
+				"include_options": [],
+				"include_options_form": [],
+				"include_subentries": [],
+				"limit": [],
+				"offset": [],
+				"include_diagnostics": [],
+				"include_ws_commands": [],
+				"device_id": [],
+				"diagnostics_fields": [],
+				"diagnostics_truncate_at_bytes": [],
+				"diagnostics_data_path": [],
+				"diagnostics_data_offset": [],
+				"diagnostics_data_limit": [],
+				"catalog": [],
+				"category": [],
+				"include_flows": [],
+				"include_related": [],
+				"include_health": []
+			},
+			"summary": "Get integration (config entry) information with pagination."
+		},
+		"ha_get_logs": {
+			"status": "partial",
+			"weight": 1,
+			"ours": [
+				"ha_get_logbook",
+				"ha_get_system_log",
+				"ha_get_error_log",
+				"ha_get_supervisor_log"
+			],
+			"note": "no host journal by boot/identifier, no fault log",
+			"params": {
+				"source": [
+					"error_log",
+					"fault_log",
+					"logbook",
+					"logger",
+					"supervisor",
+					"system",
+					"system_service"
+				],
+				"limit": [],
+				"search": [],
+				"order": [
+					"newest",
+					"oldest"
+				],
+				"hours_back": [],
+				"entity_id": [],
+				"device_id": [],
+				"context_id": [],
+				"end_time": [],
+				"offset": [],
+				"compact": [],
+				"action_calls": [],
+				"integration": [],
+				"level": [],
+				"structured": [],
+				"top_n": [],
+				"start_time": [],
+				"sources": [],
+				"boot": [],
+				"identifier": [],
+				"latest": [],
+				"listing": [
+					"boots",
+					"identifiers"
+				],
+				"slug": []
+			},
+			"summary": "Get Home Assistant logs from various sources."
+		},
+		"ha_get_operation_status": {
+			"status": "partial",
+			"weight": 1,
+			"ours": [
+				"ha_watch_states"
+			],
+			"note": "part of their bulk control",
+			"params": {
+				"operation_id": [],
+				"timeout_seconds": []
+			},
+			"summary": "Get the status of one or more device operations with real-time WebSocket verification."
+		},
+		"ha_get_overview": {
+			"status": "partial",
+			"weight": 1,
+			"ours": [
+				"ha_get_config",
+				"ha_list_entities",
+				"ha_list_areas"
+			],
+			"note": "no single-call home overview",
+			"params": {
+				"detail_level": [
+					"full",
+					"minimal",
+					"standard"
+				],
+				"domains": [],
+				"limit": [],
+				"offset": [],
+				"max_entities_per_domain": [],
+				"include_state": [],
+				"include_entity_id": [],
+				"include_notifications": [],
+				"include_dismissed_repairs": [],
+				"fields": []
+			},
+			"summary": "Get AI-friendly system overview with intelligent categorization."
+		},
+		"ha_get_state": {
+			"status": "covered",
+			"ours": [
+				"ha_get_state"
+			],
+			"note": "",
+			"params": {
+				"entity_id": [],
+				"fields": [],
+				"attribute_keys": []
+			},
+			"summary": "Get current status, state, and attributes of one or more entities (lights, switches, sensors, climate, covers, locks, fans, etc.)."
+		},
+		"ha_get_system_health": {
+			"status": "partial",
+			"weight": 2,
+			"ours": [
+				"vome_health_report",
+				"ha_list_repairs"
+			],
+			"note": "no HA system_health/info, no Zigbee/Z-Wave/Thread/Matter network health or database size",
+			"params": {
+				"include": [],
+				"include_dismissed_repairs": [],
+				"refresh_database_usage": []
+			},
+			"summary": "Get Home Assistant system health, including Zigbee (ZHA), Z-Wave JS, Thread and Matter networks."
+		},
+		"ha_get_todo": {
+			"status": "covered",
+			"ours": [
+				"ha_call_service"
+			],
+			"note": "todo.get_items with return_response",
+			"params": {
+				"entity_id": [],
+				"status": []
+			},
+			"summary": "Get todo lists or items - list all todo lists or get items from a specific list."
+		},
+		"ha_get_zone": {
+			"status": "covered",
+			"ours": [
+				"ha_get_state",
+				"ha_list_entities"
+			],
+			"note": "zone.* states; editing is the gap",
+			"params": {
+				"zone_id": []
+			},
+			"summary": "Get zone information - list all zones or get details for a specific one."
+		},
+		"ha_list_files": {
+			"status": "covered",
+			"ours": [
+				"ha_list_config_files",
+				"ha_list_media_files"
+			],
+			"note": "",
+			"params": {
+				"path": [],
+				"pattern": []
+			},
+			"summary": "List files in a directory within the Home Assistant config directory."
+		},
+		"ha_list_floors_areas": {
+			"status": "covered",
+			"ours": [
+				"ha_list_areas"
+			],
+			"note": "",
+			"params": {
+				"fields": [],
+				"area_fields": []
+			},
+			"summary": "List floors in the order Home Assistant keeps them, each with their assigned areas nested, plus areas without a floor."
+		},
+		"ha_list_services": {
+			"status": "partial",
+			"weight": 1,
+			"ours": [
+				"ha_list_services"
+			],
+			"note": "no WS command catalogue or LLM API tool list",
+			"params": {
+				"domain": [],
+				"query": [],
+				"limit": [],
+				"offset": [],
+				"detail_level": [
+					"full",
+					"summary"
+				],
+				"service_fields": [],
+				"fields": [],
+				"catalog": [
+					"llm_tools",
+					"services",
+					"ws_commands"
+				]
+			},
+			"summary": "List available Home Assistant services, WebSocket commands or LLM API tools."
+		},
+		"ha_manage_app": {
+			"status": "partial",
+			"weight": 2,
+			"ours": [
+				"ha_supervisor_api",
+				"ha_addon_install_vome"
+			],
+			"note": "install/configure/start covered; no calling into an app's own HTTP or WebSocket API through ingress (Zigbee2MQTT, ESPHome-style)",
+			"params": {
+				"slug": [],
+				"path": [],
+				"method": [],
+				"body": [],
+				"body_base64": [],
+				"timeout": [],
+				"debug": [],
+				"port": [],
+				"offset": [],
+				"limit": [],
+				"websocket": [],
+				"wait_for_close": [],
+				"message_limit": [],
+				"message_offset": [],
+				"summarize": [],
+				"python_transform": [],
+				"configuration": [],
+				"options": [],
+				"network": [],
+				"boot": [],
+				"auto_update": [],
+				"watchdog": [],
+				"array_patch": [],
+				"request_headers": [],
+				"subprotocols": [],
+				"send_messages": [],
+				"action_options": [],
+				"action": [],
+				"repository": [],
+				"registry": []
+			},
+			"summary": "Manage Home Assistant apps (add-ons) or proxy an app API."
+		},
+		"ha_manage_backup": {
+			"status": "partial",
+			"weight": 3,
+			"ours": [
+				"vomehome_list_backups",
+				"vomehome_backup_download_link",
+				"ha_supervisor_api"
+			],
+			"note": "HA backups via the Supervisor API only; no automatic snapshot of what the agent edits, so no undo of an agent's change",
+			"params": {
+				"scope": [
+					"edits",
+					"settings",
+					"snapshot"
+				],
+				"action": [
+					"configure",
+					"create",
+					"delete",
+					"diff",
+					"export",
+					"import",
+					"list",
+					"restore",
+					"view"
+				],
+				"name": [],
+				"backup_id": [],
+				"restore_database": [],
+				"restore_addons": [],
+				"restore_folders": [],
+				"include_homeassistant": [],
+				"include_database": [],
+				"include_addons": [],
+				"include_all_addons": [],
+				"include_folders": [],
+				"safety_backup": [],
+				"confirm": [],
+				"update_backup_settings": [],
+				"domain": [],
+				"entity_id": [],
+				"backup_name": [],
+				"older_than_days": [],
+				"settings_file": [],
+				"limit": []
+			},
+			"summary": "Polymorphic backup tool. See the tool description for the routing matrix."
+		},
+		"ha_manage_blueprints": {
+			"status": "gap",
+			"weight": 2,
+			"ours": [],
+			"note": "no blueprint list/import/save/delete",
+			"params": {
+				"action": [
+					"delete",
+					"get",
+					"import",
+					"list",
+					"save",
+					"substitute"
+				],
+				"domain": [],
+				"path": [],
+				"url": [],
+				"yaml": [],
+				"source_url": [],
+				"overwrite": [],
+				"input": [],
+				"confirm": []
+			},
+			"summary": "Manage Home Assistant blueprints — list, read, import, save, delete, or render a standalone config."
+		},
+		"ha_manage_custom_tool": {
+			"status": "not-wanted",
+			"ours": [],
+			"note": "agent-written code running inside the server; in brokered mode that is a sandbox on our side we don't want to own",
+			"params": {
+				"code": [],
+				"justification": [],
+				"save_as": [],
+				"run_saved": [],
+				"list_saved": []
+			},
+			"summary": "Create and run a custom tool in a sandbox, or manage saved custom tools."
+		},
+		"ha_manage_energy_prefs": {
+			"status": "covered",
+			"ours": [
+				"ha_get_energy_prefs",
+				"ha_set_energy_prefs"
+			],
+			"note": "",
+			"params": {
+				"mode": [
+					"get",
+					"set"
+				],
+				"config": [],
+				"config_hash": [],
+				"dry_run": [],
+				"include_schema": [],
+				"include_statistics": [],
+				"include_suggestions": []
+			},
+			"summary": "Manage the Home Assistant Energy dashboard preferences."
+		},
+		"ha_manage_hacs": {
+			"status": "partial",
+			"ours": [
+				"ha_hacs_add_repository",
+				"ha_hacs_download_repository",
+				"ha_hacs_remove_repository"
+			],
+			"note": "add/install/update/remove covered; no pinning a version, beta channel, ignore or critical acknowledgement. accept_warning and connect_github are deliberately not tools: they are the owner's decisions",
+			"params": {
+				"action": [
+					"accept_warning",
+					"acknowledge_critical",
+					"add_repository",
+					"clear_new",
+					"connect_github",
+					"download",
+					"ignore",
+					"remove",
+					"remove_repository",
+					"set_beta",
+					"set_download_source",
+					"set_version",
+					"update_information"
+				],
+				"repository_id": [],
+				"version": [],
+				"repository": [],
+				"category": [],
+				"categories": [],
+				"show_beta": [],
+				"confirm_replace_built_in": [],
+				"confirm": [],
+				"config": [],
+				"flow_id": [],
+				"abort": []
+			},
+			"summary": "Manage Home Assistant's Marketplace (what HACS became in 2026.11): install, update, remove and add repositories.",
+			"weight": 1
+		},
+		"ha_manage_logs": {
+			"status": "partial",
+			"weight": 1,
+			"ours": [
+				"ha_adjust_statistic",
+				"ha_set_log_level",
+				"ha_clear_system_log"
+			],
+			"note": "no recorder purge/clear-statistics/fix-statistics actions",
+			"params": {
+				"action": [],
+				"data": [],
+				"describe": [],
+				"limit": [],
+				"offset": [],
+				"query": []
+			},
+			"summary": "Manage Home Assistant's recorder, its long-term statistics and its logs."
+		},
+		"ha_manage_pipeline": {
+			"status": "partial",
+			"weight": 1,
+			"ours": [
+				"ha_list_assist_pipelines",
+				"ha_set_assist_pipeline",
+				"ha_speech_to_text"
+			],
+			"note": "no conversation-agent or wake-word management",
+			"params": {
+				"command": [],
+				"integration": [],
+				"data": [],
+				"listen": [],
+				"timeout": []
+			},
+			"summary": "Manage Assist through its integrations' own WebSocket commands and services: pipelines, conversation agents, speech engines, satellites and timer lists."
+		},
+		"ha_manage_radio": {
+			"status": "gap",
+			"weight": 3,
+			"ours": [
+				"ha_matter_reinterview"
+			],
+			"note": "Zigbee (ZHA), Z-Wave JS, Thread and Matter commands: pairing, network maps, Z-Wave config parameters. We have one Matter action",
+			"params": {
+				"radio": [
+					"matter",
+					"thread",
+					"zigbee",
+					"zwave"
+				],
+				"command": [],
+				"data": [],
+				"listen": [],
+				"timeout": [],
+				"confirm": []
+			},
+			"summary": "Manage Z-Wave, Zigbee (ZHA), Matter and Thread through their integrations' own WebSocket commands and services."
+		},
+		"ha_manage_security_policy": {
+			"status": "not-wanted",
+			"ours": [],
+			"note": "approval belongs to the client and the API key's scopes, which the agent can't change",
+			"params": {
+				"action": [
+					"get",
+					"set"
+				],
+				"policy": [],
+				"expected_version": []
+			},
+			"summary": "Manage the tool security policy that gates high-stakes tool calls behind user approval."
+		},
+		"ha_manage_theme": {
+			"status": "partial",
+			"weight": 1,
+			"ours": [
+				"ha_call_service",
+				"ha_write_config_file"
+			],
+			"note": "frontend.set_theme and theme files work; no theme listing",
+			"params": {
+				"action": [],
+				"theme_name": [],
+				"theme_name_dark": [],
+				"expected_current": [],
+				"force": [],
+				"value": []
+			},
+			"summary": "Manage Home Assistant frontend themes."
+		},
+		"ha_manage_updates": {
+			"status": "partial",
+			"weight": 2,
+			"ours": [
+				"ha_call_service",
+				"ha_list_repairs",
+				"ha_ignore_repair"
+			],
+			"note": "update.install works; no release notes, skip, or running a repair's fix flow",
+			"params": {
+				"action": [],
+				"entity_ids": [],
+				"categories": [],
+				"include_skipped": [],
+				"include_release_notes": [],
+				"backup": [],
+				"version": [],
+				"channel": [],
+				"repairs": [],
+				"flow_id": [],
+				"config": [],
+				"menu_choice": [],
+				"abort": [],
+				"language": [],
+				"release_notes_offset": []
+			},
+			"summary": "Manage Home Assistant updates (list, get, refresh, install, skip, clear_skipped, set_channel) and Repairs issues (ignore, unignore, fix)."
+		},
+		"ha_read_file": {
+			"status": "covered",
+			"ours": [
+				"ha_read_config_file"
+			],
+			"note": "",
+			"params": {
+				"path": [],
+				"tail_lines": [],
+				"yaml_path": []
+			},
+			"summary": "Read a file from the Home Assistant config directory."
+		},
+		"ha_reload_core": {
+			"status": "covered",
+			"ours": [
+				"ha_reload_automations",
+				"ha_call_service"
+			],
+			"note": "",
+			"params": {
+				"target": [],
+				"entry_id": []
+			},
+			"summary": "Execute a Home Assistant configuration reload without a full restart."
+		},
+		"ha_remove_area_or_floor": {
+			"status": "covered",
+			"ours": [
+				"ha_delete_area",
+				"ha_delete_floor"
+			],
+			"note": "",
+			"params": {
+				"kind": [
+					"area",
+					"floor"
+				],
+				"id": []
+			},
+			"summary": "Remove a Home Assistant area or floor."
+		},
+		"ha_remove_device": {
+			"status": "gap",
+			"weight": 2,
+			"ours": [],
+			"note": "no removing an orphaned device (config/device_registry/remove_config_entry)",
+			"params": {
+				"device_id": []
+			},
+			"summary": "Remove an orphaned device from the Home Assistant device registry."
+		},
+		"ha_remove_entity": {
+			"status": "covered",
+			"ours": [
+				"ha_remove_entity"
+			],
+			"note": "",
+			"params": {
+				"entity_id": []
+			},
+			"summary": "Remove one or more entities from the Home Assistant entity registry."
+		},
+		"ha_remove_helpers_integrations": {
+			"status": "covered",
+			"ours": [
+				"ha_delete_helper",
+				"ha_delete_config_entry"
+			],
+			"note": "",
+			"params": {
+				"target": [],
+				"helper_type": [],
+				"subentry_id": [],
+				"confirm": [],
+				"wait": []
+			},
+			"summary": "Remove a Home Assistant helper or integration config entry."
+		},
+		"ha_remove_todo_item": {
+			"status": "covered",
+			"ours": [
+				"ha_call_service"
+			],
+			"note": "todo.remove_item / remove_completed_items",
+			"params": {
+				"entity_id": [],
+				"item": [],
+				"remove_completed": []
+			},
+			"summary": "Remove items from a Home Assistant todo list."
+		},
+		"ha_remove_zone": {
+			"status": "gap",
+			"weight": 1,
+			"ours": [],
+			"note": "see ha_set_zone",
+			"params": {
+				"zone_id": [],
+				"wait": []
+			},
+			"summary": "Remove a Home Assistant zone."
+		},
+		"ha_report_issue": {
+			"status": "not-wanted",
+			"ours": [],
+			"note": "files bugs against ha-mcp itself",
+			"params": {
+				"report_type": [
+					"agent_behavior",
+					"feature_request",
+					"runtime_bug"
+				],
+				"title": [],
+				"description": [],
+				"user_prompt": [],
+				"user_comment": [],
+				"tool_calls": [],
+				"ai_model": [],
+				"client_app": [],
+				"tool_call_count": [],
+				"fields": []
+			},
+			"summary": "Get diagnostics and a finished GitHub issue for a bug, agent feedback or a feature request."
+		},
+		"ha_restart": {
+			"status": "covered",
+			"ours": [
+				"ha_call_service",
+				"ha_wait_until_running"
+			],
+			"note": "",
+			"params": {
+				"confirm": [],
+				"safe_mode": []
+			},
+			"summary": "Execute a Home Assistant restart."
+		},
+		"ha_search": {
+			"status": "partial",
+			"weight": 2,
+			"ours": [
+				"ha_list_entities",
+				"ha_get_entity_registry"
+			],
+			"note": "entity search covered; no search inside automation/script/dashboard configs (which automations use this entity?)",
+			"params": {
+				"query": [],
+				"domain_filter": [],
+				"area_filter": [],
+				"search_types": [],
+				"limit": [],
+				"offset": [],
+				"exact_match": [],
+				"include_hidden": [],
+				"include_disabled": [],
+				"registry_type": [],
+				"include_config": [],
+				"group_by_domain": [],
+				"per_domain_limit": [],
+				"state_filter": [],
+				"result_fields": [],
+				"fields": [],
+				"config_time_budget": []
+			},
+			"summary": "Search for entities (lights, sensors, switches, climate, etc.) by name, domain, or area — AND inside automation/script/scene/helper/dashboard configurations — in one call."
+		},
+		"ha_set_area_or_floor": {
+			"status": "covered",
+			"ours": [
+				"ha_set_area",
+				"ha_set_floor"
+			],
+			"note": "no reordering",
+			"params": {
+				"kind": [
+					"area",
+					"floor"
+				],
+				"name": [],
+				"id": [],
+				"floor_id": [],
+				"level": [],
+				"icon": [],
+				"aliases": [],
+				"picture": [],
+				"labels": [],
+				"temperature_entity_id": [],
+				"humidity_entity_id": [],
+				"order": []
+			},
+			"summary": "Create, update or reorder Home Assistant areas or floors."
+		},
+		"ha_set_device": {
+			"status": "covered",
+			"ours": [
+				"ha_update_device"
+			],
+			"note": "",
+			"params": {
+				"device_id": [],
+				"name": [],
+				"area_id": [],
+				"disabled_by": [],
+				"labels": []
+			},
+			"summary": "Update device properties such as name, area, disabled state, or labels."
+		},
+		"ha_set_entity": {
+			"status": "covered",
+			"ours": [
+				"ha_update_entity",
+				"ha_update_entities",
+				"ha_expose_entities"
+			],
+			"note": "",
+			"params": {
+				"entity_id": [],
+				"area_id": [],
+				"name": [],
+				"use_device_name": [],
+				"icon": [],
+				"device_class": [],
+				"options": [],
+				"enabled": [],
+				"hidden": [],
+				"aliases": [],
+				"use_entity_name_alias": [],
+				"categories": [],
+				"labels": [],
+				"label_operation": [
+					"add",
+					"remove",
+					"set"
+				],
+				"expose_to": [],
+				"expose_new_entities": [],
+				"entity_id_parts": [],
+				"new_entity_id": [],
+				"new_device_name": [],
+				"include_entity_entry": []
+			},
+			"summary": "Update entity registry entries, or without entity_id the registry-wide settings."
+		},
+		"ha_set_integration": {
+			"status": "partial",
+			"weight": 2,
+			"ours": [
+				"ha_config_flow",
+				"ha_config_entry_options",
+				"ha_set_log_level"
+			],
+			"note": "no enable/disable of a config entry, no ignoring a discovery, no entry system options (polling)",
+			"params": {
+				"entry_id": [],
+				"enabled": [],
+				"domain": [],
+				"config": [],
+				"reconfigure": [],
+				"log_level": [],
+				"log_persistence": [],
+				"menu_choice": [],
+				"subentry_id": [],
+				"flow_id": [],
+				"abort": [],
+				"ws_command": [],
+				"ws_data": [],
+				"ws_listen": [],
+				"ws_timeout": [],
+				"confirm": [],
+				"ignore": [],
+				"entry_settings": []
+			},
+			"summary": "Manage an integration (config entry): enable/disable, add, update options, reconfigure, or send its own commands."
+		},
+		"ha_set_todo_item": {
+			"status": "covered",
+			"ours": [
+				"ha_call_service"
+			],
+			"note": "todo.add_item / update_item; no reorder",
+			"params": {
+				"entity_id": [],
+				"summary": [],
+				"item": [],
+				"status": [],
+				"description": [],
+				"due_date": [],
+				"due_datetime": [],
+				"rename": [],
+				"move_after": []
+			},
+			"summary": "Create, update or reorder a todo item in Home Assistant."
+		},
+		"ha_set_zone": {
+			"status": "gap",
+			"weight": 1,
+			"ours": [],
+			"note": "no zone create/update (zone/*)",
+			"params": {
+				"name": [],
+				"latitude": [],
+				"longitude": [],
+				"zone_id": [],
+				"radius": [],
+				"icon": [],
+				"passive": [],
+				"wait": []
+			},
+			"summary": "Create or update a Home Assistant zone."
+		},
+		"ha_write_file": {
+			"status": "covered",
+			"ours": [
+				"ha_write_config_file",
+				"ha_edit_config_file",
+				"ha_upload_file"
+			],
+			"note": "",
+			"params": {
+				"path": [],
+				"content": [],
+				"overwrite": [],
+				"create_dirs": [],
+				"edits": []
+			},
+			"summary": "Write a file to allowed directories in the Home Assistant config."
+		}
+	},
+	"features": {
+		"read_only_connection": {
+			"status": "covered",
+			"note": "an API key with ha:read only"
+		},
+		"oauth_sign_in": {
+			"status": "covered",
+			"note": "browser sign-in at vome.io/mcp since 0.27.0"
+		},
+		"tool_search_catalog": {
+			"status": "gap",
+			"note": "they serve a small search-based catalogue for small-context and local models; we always list ~140 tools"
+		},
+		"skills_as_resources": {
+			"status": "gap",
+			"note": "they bundle homeassistant-ai/skills as MCP resources and ha_get_skill_guide; we have no best-practice guidance served from the server"
+		},
+		"automatic_edit_backups": {
+			"status": "gap",
+			"note": "every agent edit is snapshotted and can be restored; see ha_manage_backup"
+		},
+		"best_practice_checker": {
+			"status": "gap",
+			"note": "automation/script/dashboard writes are linted against HA best practice before saving"
+		},
+		"per_tool_approval_policy": {
+			"status": "not-wanted",
+			"note": "the client's permission rules and the key's scopes do this"
+		},
+		"ha_app_install": {
+			"status": "covered",
+			"note": "hosted endpoint plus the relay; nothing to install in the home"
+		}
+	}
+}

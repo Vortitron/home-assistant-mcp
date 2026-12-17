@@ -35,13 +35,13 @@
 			"summary": "Execute a custom event on the Home Assistant event bus."
 		},
 		"ha_call_service": {
-			"status": "partial",
-			"weight": 2,
+			"status": "covered",
 			"ours": [
 				"ha_call_service",
+				"ha_ws_command",
 				"ha_supervisor_api"
 			],
-			"note": "no generic WebSocket command escape hatch (ws_command); the portal already passes namespaced WS commands under the read/write/config scope rules, so this is a tool, not a broker change",
+			"note": "ws_command is ha_ws_command, classified by the portal per key (reads ha:read, the rest ha:config, camera/ etc. their tick, auth/ and debug_console/ never); no wait/verbose/result_fields shaping",
 			"params": {
 				"domain": [],
 				"service": [],
@@ -68,10 +68,11 @@
 			"summary": "Delete a storage-mode dashboard completely."
 		},
 		"ha_config_delete_dashboard_resource": {
-			"status": "gap",
-			"weight": 2,
-			"ours": [],
-			"note": "no Lovelace resource tools (lovelace/resources/*): an agent can't register a custom card's JS",
+			"status": "covered",
+			"ours": [
+				"ha_delete_dashboard_resource"
+			],
+			"note": "",
 			"params": {
 				"resource_id": []
 			},
@@ -150,10 +151,12 @@
 			"summary": "Get label info - list all labels or get a specific one by ID."
 		},
 		"ha_config_get_scene": {
-			"status": "gap",
-			"weight": 3,
-			"ours": [],
-			"note": "no scene tools: scenes are a core 'build my home' object (config/scene/config/*), only reachable by editing scenes.yaml",
+			"status": "covered",
+			"ours": [
+				"ha_list_scenes",
+				"ha_get_scene"
+			],
+			"note": "list with editable flag and entity count, filter by text; no search inside scene configs (ha_search_related covers which scenes use an entity)",
 			"params": {
 				"scene_id": [],
 				"query": [],
@@ -189,10 +192,11 @@
 			"summary": "Get the current YAML fragment under a key, from one config file or across a glob."
 		},
 		"ha_config_list_dashboard_resources": {
-			"status": "gap",
-			"weight": 2,
-			"ours": [],
-			"note": "see ha_config_delete_dashboard_resource",
+			"status": "covered",
+			"ours": [
+				"ha_list_dashboard_resources"
+			],
+			"note": "no inline content or hash",
 			"params": {
 				"include_content": [],
 				"include_hash": [],
@@ -248,10 +252,11 @@
 			"summary": "Delete a Home Assistant automation permanently."
 		},
 		"ha_config_remove_calendar_event": {
-			"status": "gap",
-			"weight": 1,
-			"ours": [],
-			"note": "calendar/event/delete is WS-only",
+			"status": "covered",
+			"ours": [
+				"ha_delete_calendar_event"
+			],
+			"note": "",
 			"params": {
 				"entity_id": [],
 				"uid": [],
@@ -298,10 +303,11 @@
 			"summary": "Delete a Home Assistant label."
 		},
 		"ha_config_remove_scene": {
-			"status": "gap",
-			"weight": 3,
-			"ours": [],
-			"note": "see ha_config_get_scene",
+			"status": "covered",
+			"ours": [
+				"ha_delete_scene"
+			],
+			"note": "",
 			"params": {
 				"scene_id": [],
 				"wait": []
@@ -347,12 +353,11 @@
 			"summary": "Create or update a Home Assistant automation."
 		},
 		"ha_config_set_calendar_event": {
-			"status": "partial",
-			"weight": 1,
+			"status": "covered",
 			"ours": [
-				"ha_call_service"
+				"ha_set_calendar_event"
 			],
-			"note": "calendar.create_event creates; updating an event (calendar/event/update) is WS-only",
+			"note": "plain create via calendar.create_event (ha:write); update and repeating create via WS (ha:config)",
 			"params": {
 				"entity_id": [],
 				"summary": [],
@@ -410,10 +415,11 @@
 			"summary": "Create or update a Home Assistant dashboard."
 		},
 		"ha_config_set_dashboard_resource": {
-			"status": "gap",
-			"weight": 2,
-			"ours": [],
-			"note": "see ha_config_delete_dashboard_resource",
+			"status": "covered",
+			"ours": [
+				"ha_set_dashboard_resource"
+			],
+			"note": "by URL; no inline-content resources",
 			"params": {
 				"content": [],
 				"url": [],
@@ -495,10 +501,11 @@
 			"summary": "Create or update a Home Assistant label."
 		},
 		"ha_config_set_scene": {
-			"status": "gap",
-			"weight": 3,
-			"ours": [],
-			"note": "see ha_config_get_scene; includes capturing current device states into a scene",
+			"status": "covered",
+			"ours": [
+				"ha_set_scene"
+			],
+			"note": "config or capture of entities/devices; a scene setting a sensitive domain needs that tick (portal refuses save and activation)",
 			"params": {
 				"scene_id": [],
 				"config": [],
@@ -1002,10 +1009,10 @@
 		"ha_get_zone": {
 			"status": "covered",
 			"ours": [
-				"ha_get_state",
-				"ha_list_entities"
+				"ha_list_zones",
+				"ha_get_state"
 			],
-			"note": "zone.* states; editing is the gap",
+			"note": "",
 			"params": {
 				"zone_id": []
 			},
@@ -1040,9 +1047,10 @@
 			"status": "partial",
 			"weight": 1,
 			"ours": [
-				"ha_list_services"
+				"ha_list_services",
+				"ha_list_ws_commands"
 			],
-			"note": "no WS command catalogue or LLM API tool list",
+			"note": "WS command catalogue covered by ha_list_ws_commands (the home's own list via vomesync/ws_commands/list, else curated); no LLM API tool list",
 			"params": {
 				"domain": [],
 				"query": [],
@@ -1153,10 +1161,15 @@
 			"summary": "Polymorphic backup tool. See the tool description for the routing matrix."
 		},
 		"ha_manage_blueprints": {
-			"status": "gap",
+			"status": "partial",
 			"weight": 2,
-			"ours": [],
-			"note": "no blueprint list/import/save/delete",
+			"ours": [
+				"ha_list_blueprints",
+				"ha_get_blueprint",
+				"ha_import_blueprint",
+				"ha_delete_blueprint"
+			],
+			"note": "list/get/import/delete covered; save of hand-written YAML and substitute only through ha_write_config_file / ha_ws_command blueprint/substitute",
 			"params": {
 				"action": [
 					"delete",
@@ -1412,10 +1425,11 @@
 			"summary": "Remove a Home Assistant area or floor."
 		},
 		"ha_remove_device": {
-			"status": "gap",
-			"weight": 2,
-			"ours": [],
-			"note": "no removing an orphaned device (config/device_registry/remove_config_entry)",
+			"status": "covered",
+			"ours": [
+				"ha_remove_device"
+			],
+			"note": "",
 			"params": {
 				"device_id": []
 			},
@@ -1462,10 +1476,11 @@
 			"summary": "Remove items from a Home Assistant todo list."
 		},
 		"ha_remove_zone": {
-			"status": "gap",
-			"weight": 1,
-			"ours": [],
-			"note": "see ha_set_zone",
+			"status": "covered",
+			"ours": [
+				"ha_delete_zone"
+			],
+			"note": "",
 			"params": {
 				"zone_id": [],
 				"wait": []
@@ -1512,9 +1527,10 @@
 			"weight": 2,
 			"ours": [
 				"ha_list_entities",
-				"ha_get_entity_registry"
+				"ha_get_entity_registry",
+				"ha_search_related"
 			],
-			"note": "entity search covered; no search inside automation/script/dashboard configs (which automations use this entity?)",
+			"note": "entity search covered; which automations/scripts/scenes use an entity, device or area via search/related; no free-text search inside configs or dashboards",
 			"params": {
 				"query": [],
 				"domain_filter": [],
@@ -1619,9 +1635,11 @@
 			"ours": [
 				"ha_config_flow",
 				"ha_config_entry_options",
+				"ha_set_config_entry_enabled",
+				"ha_ignore_discovery",
 				"ha_set_log_level"
 			],
-			"note": "no enable/disable of a config entry, no ignoring a discovery, no entry system options (polling)",
+			"note": "enable/disable and ignoring a discovery covered; entry system options (polling) only via ha_ws_command config_entries/update",
 			"params": {
 				"entry_id": [],
 				"enabled": [],
@@ -1664,10 +1682,11 @@
 			"summary": "Create, update or reorder a todo item in Home Assistant."
 		},
 		"ha_set_zone": {
-			"status": "gap",
-			"weight": 1,
-			"ours": [],
-			"note": "no zone create/update (zone/*)",
+			"status": "covered",
+			"ours": [
+				"ha_set_zone"
+			],
+			"note": "home zone refused (it is the core location)",
 			"params": {
 				"name": [],
 				"latitude": [],

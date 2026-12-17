@@ -102,6 +102,11 @@ settings gives an AI app on Home Assistant's own server those tools too.
 | `ha_get_energy_prefs` | The Energy dashboard's setup (grid, solar, battery, gas, water, tracked devices) with the dashboard's own validation. |
 | `ha_list_traces` | Recent automation/script runs and how each one stopped. |
 | `ha_get_trace` | Step-by-step detail for one run, with `failed_at` naming the blocking step. |
+| `ha_list_scenes` / `ha_get_scene` | Scenes with their id in `scenes.yaml`, whether the scene editor can change them, how many entities each sets and when it was last turned on; one scene's config with every state it sets. |
+| `ha_list_blueprints` / `ha_get_blueprint` | Automation and script blueprints: path, name, source URL and inputs; one blueprint's inputs in full, its file and which automations or scripts use it. |
+| `ha_list_zones` | Zones with position and radius; the ones made in the UI are marked editable, the home zone and YAML zones are read-only. |
+| `ha_search_related` | Home Assistant's own "Related" search: which automations, scripts, scenes, devices and areas use an entity, device, area, blueprint or integration. Use it before renaming or deleting something. |
+| `ha_list_ws_commands` | The WebSocket commands this home accepts, each marked read or write as Vome classifies it (a write needs `ha:config`). From the home itself when it has the Vome integration (`vomesync/ws_commands/list`); otherwise a curated list of well-known Core commands, and the reply says so. |
 
 ### Home Assistant — write (write-gated)
 
@@ -130,6 +135,15 @@ settings gives an AI app on Home Assistant's own server those tools too.
 | `ha_delete_helper` | Delete a stored helper. Refuses when the id looks shared with a `configuration.yaml` helper, because Home Assistant would take that entity down with it. |
 | `ha_delete_automation` | Delete an automation (also needs `HA_ALLOW_CONFIG_WRITE`). |
 | `ha_get_script` / `ha_set_script` / `ha_delete_script` | Scripts by id, the same way as automations: put a step several automations share in one script. Writes need `HA_ALLOW_CONFIG_WRITE`. |
+| `ha_set_scene` / `ha_delete_scene` | Create, change or delete a scene. `ha_set_scene` takes a config, or captures what entities and devices are doing now (`capture_entities`, `capture_devices`) as the scene editor's save does. A scene that sets a lock, alarm, cover, valve or camera needs that device's tick on the key as well as `ha:config`, because turning the scene on sets it (needs `HA_ALLOW_CONFIG_WRITE`). |
+| `ha_activate_scene` | Turn on scenes, optionally over a transition (`ha:write`). Through Vome a scene that sets a sensitive device needs that device's tick too, checked by the portal against what the scene sets. |
+| `ha_import_blueprint` / `ha_delete_blueprint` | Import a blueprint from a URL (GitHub, the community forum, a raw YAML link) and save it; the reply names the source. Installing someone else's YAML, so it needs `ha:config` (`HA_ALLOW_CONFIG_WRITE`). Delete is refused by Home Assistant while something uses it. |
+| `ha_set_zone` / `ha_delete_zone` | Create, change or delete a zone made in the UI. The home zone is the home's location and is never changed here (needs `HA_ALLOW_CONFIG_WRITE`). |
+| `ha_set_calendar_event` / `ha_delete_calendar_event` | Create, change or delete a calendar event. A plain new event goes through `calendar.create_event` (`ha:write`); changing or deleting one, or a new repeating one, is Home Assistant's WebSocket API (`ha:config`). |
+| `ha_remove_device` | Remove an orphaned or replaced device from its integrations, as the device page's Delete does. Integrations that keep their devices in step with a hub refuse, and the reply says so (needs `HA_ALLOW_CONFIG_WRITE`). |
+| `ha_set_config_entry_enabled` | Turn an integration entry off (its entities go unavailable, nothing is deleted) or back on; says when a restart is needed (needs `HA_ALLOW_CONFIG_WRITE`). |
+| `ha_ignore_discovery` | Ignore something Home Assistant discovered, so it stops offering it (needs `HA_ALLOW_CONFIG_WRITE`). |
+| `ha_ws_command` | Send one Home Assistant WebSocket command by type, for what no named tool covers yet. Through Vome the portal classifies it the way `ha_list_ws_commands` shows: reads need `ha:read`, anything else `ha:config`, a sensitive device's namespace (`camera/…`) its own tick, and `auth/` and `debug_console/` are refused to every key. A direct connection applies the same rules locally. Every command is in the home's audit log. |
 | `ha_update_entity` | Rename, re-id, move, re-icon, disable or hide an entity in the registry; put an automation, script, scene or helper in a category; set, add or remove labels (by name or id); Assist aliases; 'Show as' device class; display options such as a sensor's `display_precision` (needs `HA_ALLOW_CONFIG_WRITE`). |
 | `ha_update_entities` | The bulk form, for organising a home in one call: groups of entity_ids, each with a category, labels (replace, add or remove), area, icon, hidden or disabled. Checks everything before writing anything; at most 200 entities per call; replies with counts and failures only (needs `HA_ALLOW_CONFIG_WRITE`). |
 | `ha_list_categories` / `ha_set_category` / `ha_delete_category` | The categories that group the automation, script, scene and helper lists; `ha_list_automations` shows each automation's category and labels. Writes need `HA_ALLOW_CONFIG_WRITE`. |
@@ -156,6 +170,8 @@ settings gives an AI app on Home Assistant's own server those tools too.
 | `ha_create_dashboard` | Register a new storage-mode dashboard (needs `HA_ALLOW_CONFIG_WRITE`). |
 | `ha_update_dashboard` | Change a dashboard's title, icon, sidebar or admin setting, keeping its cards (needs `HA_ALLOW_CONFIG_WRITE`). |
 | `ha_delete_dashboard` | Delete a dashboard by id, cards and all (needs `HA_ALLOW_CONFIG_WRITE`). |
+| `ha_list_dashboard_resources` | The JavaScript modules and stylesheets custom cards load. |
+| `ha_set_dashboard_resource` / `ha_delete_dashboard_resource` | Register a custom card's module (or a stylesheet), change its URL, or remove it. A resource runs in the browser of everyone who opens Home Assistant, so prefer a file in the home (`/local/…`) (needs `HA_ALLOW_CONFIG_WRITE`). |
 
 > Dashboards use Home Assistant's WebSocket API. In brokered mode VomeHome proxies
 > an allowlisted subset via `POST /api/v1/instances/<id>/ha/ws/command`.
@@ -1094,6 +1110,12 @@ tests/                  # vitest unit tests
 - Optional HTTP/SSE transport for remote use.
 
 ---
+
+## Credits
+
+Some logic is ported, with changes, from [homeassistant-ai/ha-mcp](https://github.com/homeassistant-ai/ha-mcp) (MIT):
+
+- Scene capture and the scene id checks in `src/tools/scenes.ts`, after its `scene_capture.py` and `scene_checks.py`.
 
 ## License
 

@@ -78,6 +78,10 @@ function scriptConfigPath(scriptId: string): string {
 	return `/config/script/config/${encodeURIComponent(scriptId)}`;
 }
 
+function sceneConfigPath(sceneId: string): string {
+	return `/config/scene/config/${encodeURIComponent(sceneId)}`;
+}
+
 /** Reject (rather than throw synchronously) so callers using the Promise API
  * get a normal rejection. */
 function rejectUnsupported<T>(feature: string): Promise<T> {
@@ -291,6 +295,14 @@ export function createBrokeredHaRestClient(
 			return broker<{ result: string }>(scriptConfigPath(scriptId), { method: "POST", body: scriptConfig });
 		},
 		deleteScriptConfig: (scriptId) => broker<{ result: string }>(scriptConfigPath(scriptId), { method: "DELETE" }),
+		getSceneConfig: (sceneId) => broker<Record<string, unknown>>(sceneConfigPath(sceneId)),
+		upsertSceneConfig: (sceneId, sceneConfig) => {
+			if (!isPlainObject(sceneConfig)) {
+				return Promise.reject(new HaApiError("Scene config must be a JSON object.", 0, ""));
+			}
+			return broker<{ result: string }>(sceneConfigPath(sceneId), { method: "POST", body: sceneConfig });
+		},
+		deleteSceneConfig: (sceneId) => broker<{ result: string }>(sceneConfigPath(sceneId), { method: "DELETE" }),
 		sendWsCommand: <T = unknown>(command: Record<string, unknown>) => {
 			if (!isPlainObject(command) || typeof command.type !== "string") {
 				return Promise.reject(

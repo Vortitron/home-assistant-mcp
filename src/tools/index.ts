@@ -44,6 +44,7 @@ import { registerBlueprintTools } from "./blueprints.js";
 import { registerZoneTools } from "./zones.js";
 import { registerCalendarTools } from "./calendar.js";
 import { registerConfigObjectTools } from "./configObjects.js";
+import { registerRadioTools } from "./radios.js";
 
 /**
  * Registers every tool group on the given server.
@@ -99,4 +100,5 @@ export function registerAllTools(rawServer: McpServer, ctx: ToolContext): void {
 	registerZoneTools(server, ctx);
 	registerCalendarTools(server, ctx);
 	registerConfigObjectTools(server, ctx);
+	registerRadioTools(server, ctx);
 }

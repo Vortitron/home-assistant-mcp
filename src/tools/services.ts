@@ -3,7 +3,8 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { SafetyConfig } from "../config.js";
 import type { HaServiceDomain, HaTarget } from "../ha/types.js";
 import { SERVICE_MAX_TIMEOUT_SECONDS, splitServiceResult } from "../ha/restClient.js";
-import { evaluateDomainWrite, extractDomain } from "../safety.js";
+import { evaluateDomainWrite, evaluateRadioService, extractDomain } from "../safety.js";
+import { radioServiceNeedsTick } from "./radioPolicy.js";
 import { errorResult, jsonResult, runTool, type ToolContext } from "./helpers.js";
 
 /**
@@ -210,6 +211,14 @@ export function registerServiceTools(server: McpServer, ctx: ToolContext): void 
 				const serviceDecision = evaluateDomainWrite(domain, safety);
 				if (!serviceDecision.allowed) {
 					return errorResult(`Refused: ${serviceDecision.reason}`);
+				}
+				// zha.permit, zwave_js.set_config_parameter and the like change a
+				// radio network, which is its own switch (the key's tick through Vome).
+				if (radioServiceNeedsTick(domain, service)) {
+					const radioDecision = evaluateRadioService(safety);
+					if (!radioDecision.allowed) {
+						return errorResult(`Refused: ${radioDecision.reason}`);
+					}
 				}
 				// Guard against bypassing the deny-list via cross-domain services
 				// (e.g. homeassistant.turn_on targeting a lock) — check every

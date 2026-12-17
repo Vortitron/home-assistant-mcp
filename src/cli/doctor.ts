@@ -42,6 +42,7 @@ export async function runDoctor(config: Config, logger: Logger): Promise<number>
 	line(`HA_TOKEN:          ${config.haToken ? `set (${config.haToken.length} chars)` : "(not set)"}`);
 	line(`Writes:            ${config.safety.allowWrite ? "ENABLED" : "disabled"}`);
 	line(`Config writes:     ${config.safety.allowConfigWrite ? "ENABLED" : "disabled"}`);
+	line(`Radio networks:    ${config.safety.allowRadio ? (config.brokered ? "ENABLED (the API key's tick decides)" : "ENABLED") : "disabled (HA_ALLOW_RADIO)"}`);
 	line(`Deny domains:      ${config.safety.denyDomains.join(", ") || "(none)"}`);
 	line(`Allow domains:     ${config.safety.allowDomains.join(", ") || "(any)"}`);
 	line(`ESPHome:           ${config.esphome.brokered ? "brokered via VomeHome" : "(needs a relay-connected instance)"}`);

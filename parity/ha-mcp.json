@@ -984,9 +984,10 @@
 			"weight": 2,
 			"ours": [
 				"vome_health_report",
-				"ha_list_repairs"
+				"ha_list_repairs",
+				"ha_radio_status"
 			],
-			"note": "no HA system_health/info, no Zigbee/Z-Wave/Thread/Matter network health or database size",
+			"note": "Zigbee (ZHA), Z-Wave JS, Matter and Thread network health is ha_radio_status (plus a Zigbee2MQTT note); still no HA system_health/info or database size",
 			"params": {
 				"include": [],
 				"include_dismissed_repairs": [],
@@ -1301,12 +1302,17 @@
 			"summary": "Manage Assist through its integrations' own WebSocket commands and services: pipelines, conversation agents, speech engines, satellites and timer lists."
 		},
 		"ha_manage_radio": {
-			"status": "gap",
+			"status": "partial",
 			"weight": 3,
 			"ours": [
+				"ha_radio_status",
+				"ha_radio_devices",
+				"ha_radio_pair",
+				"ha_radio_remove",
+				"ha_zwave_config_parameters",
 				"ha_matter_reinterview"
 			],
-			"note": "Zigbee (ZHA), Z-Wave JS, Thread and Matter commands: pairing, network maps, Z-Wave config parameters. We have one Matter action",
+			"note": "pairing (ZHA permit/install code, Z-Wave inclusion with SmartStart/S2 QR and the S2 grant/PIN steps, Matter commissioning), removal with a confirm preview, device lists with health, Z-Wave config parameters (cached list, device read, checked set), Matter re-interview; behind the key's own \"Change Zigbee, Z-Wave, Matter and Thread networks\" tick (ha:radio), off by default. Not done: Zigbee groups, bindings and raw cluster commands, network backup/restore and channel changes, Z-Wave NVM backup, route rebuilds and firmware, Thread dataset changes, live event streams (inclusion progress)",
 			"params": {
 				"radio": [
 					"matter",

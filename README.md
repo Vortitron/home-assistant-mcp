@@ -224,7 +224,7 @@ stays behind a full browser login on the portal.
 | `vomehome_reboot_instance` | Reboot an instance's VM (write-gated). |
 | `vomehome_create_instance` | Create a throwaway test/sandbox instance (needs the create scope on your API key; the creating key is granted full HA access on the new instance, which becomes the active target). |
 | `vomehome_delete_instance` | Delete an instance this API key created, to take a test home down when done. Vome allows it only for the creating key, within 7 days, with the instance's exact name given back as a check. |
-| `vomehome_get_login_url` | Mint a one-click HA login URL to open in a new tab. |
+| `vomehome_get_login_url` | A one-click link that opens a hosted Home Assistant signed in as its owner. It is a full owner login that gets past every permission on the key and outlives it, so the key needs its own tick, **Sign in to Home Assistant as you**, plus Configure on that home. |
 | `vomehome_list_backups` | Backups in the home's Vome backup location (needs `ha:files`). |
 | `vomehome_backup_download_link` | A link to download one backup's `.tar`, good for about 15 minutes (needs `ha:files`). |
 | `vomehome_create_guest_link` | Create a non-admin HA user + one-click login URL for sharing (needs `HA_ALLOW_CONFIG_WRITE`). Vome-hosted instances only. |

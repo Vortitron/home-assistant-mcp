@@ -373,7 +373,12 @@ export function registerVomeHomeTools(server: McpServer, ctx: ToolContext): void
 		{
 			title: "Get VomeHome one-click login URL",
 			description:
-				"Get a one-click login URL that opens your VomeHome Home Assistant already signed in. Present the returned URL to the user as a link to open in a new browser tab/window. The URL embeds a short-lived credential, so treat it as a secret and do not log it. Requires VOMEHOME_TOKEN.",
+				"Get a one-click link that opens a Vome-hosted Home Assistant signed in as its owner. Present it to " +
+				"the user as a link to open in a new tab. The link carries the owner's own Home Assistant login: it " +
+				"gets past every permission on the API key and keeps working after the key is revoked, so treat it " +
+				"as a password and never log it. The owner controls this from vome.io: the key needs the " +
+				"\"Sign in to Home Assistant as you\" tick (Account → API tokens) and Configure on this home, and it " +
+				"is refused otherwise. Hosted homes only; a self-hosted home uses its own login.",
 			inputSchema: {
 				instance_id: z.string().describe("VomeHome instance id (UUID) to open.")
 			},
@@ -386,7 +391,7 @@ export function registerVomeHomeTools(server: McpServer, ctx: ToolContext): void
 					instance_id,
 					login_url: login.url,
 					expires_at: login.expiresAt,
-					note: "Open this URL in a new browser tab/window to sign in. It contains a short-lived credential — do not share it."
+					note: "Open this link in a new tab to sign in as the owner. It is a full owner login that outlives the API key: do not share or log it."
 				});
 			})
 	);

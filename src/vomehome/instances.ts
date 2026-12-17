@@ -339,6 +339,9 @@ export function createInstanceManager(
 		getScriptConfig: (scriptId) => currentRest().getScriptConfig(scriptId),
 		upsertScriptConfig: (scriptId, scriptConfig) => currentRest().upsertScriptConfig(scriptId, scriptConfig),
 		deleteScriptConfig: (scriptId) => currentRest().deleteScriptConfig(scriptId),
+		getSceneConfig: (sceneId) => currentRest().getSceneConfig(sceneId),
+		upsertSceneConfig: (sceneId, sceneConfig) => currentRest().upsertSceneConfig(sceneId, sceneConfig),
+		deleteSceneConfig: (sceneId) => currentRest().deleteSceneConfig(sceneId),
 		sendWsCommand: (command) => currentRest().sendWsCommand(command),
 		speechToText: (entityId, wavBase64, language) => currentRest().speechToText(entityId, wavBase64, language)
 	};

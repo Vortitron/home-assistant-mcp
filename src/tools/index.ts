@@ -37,6 +37,13 @@ import { registerWatchTools } from "./watch.js";
 import { registerEnergyTools } from "./energy.js";
 import { registerStatisticsTools } from "./statistics.js";
 import { registerPeopleTools } from "./people.js";
+import { registerWsCommandTools } from "./wsCommands.js";
+import { registerSceneTools } from "./scenes.js";
+import { registerDashboardResourceTools } from "./dashboardResources.js";
+import { registerBlueprintTools } from "./blueprints.js";
+import { registerZoneTools } from "./zones.js";
+import { registerCalendarTools } from "./calendar.js";
+import { registerConfigObjectTools } from "./configObjects.js";
 
 /**
  * Registers every tool group on the given server.
@@ -85,4 +92,11 @@ export function registerAllTools(rawServer: McpServer, ctx: ToolContext): void {
 	registerEnergyTools(server, ctx);
 	registerStatisticsTools(server, ctx);
 	registerPeopleTools(server, ctx);
+	registerWsCommandTools(server, ctx);
+	registerSceneTools(server, ctx);
+	registerDashboardResourceTools(server, ctx);
+	registerBlueprintTools(server, ctx);
+	registerZoneTools(server, ctx);
+	registerCalendarTools(server, ctx);
+	registerConfigObjectTools(server, ctx);
 }

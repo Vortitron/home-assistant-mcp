@@ -230,6 +230,10 @@ export interface HaRestClient {
 	getScriptConfig(scriptId: string): Promise<Record<string, unknown>>;
 	upsertScriptConfig(scriptId: string, config: Record<string, unknown>): Promise<{ result: string }>;
 	deleteScriptConfig(scriptId: string): Promise<{ result: string }>;
+	/** A scene's config by its id in scenes.yaml (the scene's `id` attribute). */
+	getSceneConfig(sceneId: string): Promise<Record<string, unknown>>;
+	upsertSceneConfig(sceneId: string, config: Record<string, unknown>): Promise<{ result: string }>;
+	deleteSceneConfig(sceneId: string): Promise<{ result: string }>;
 	/** Run one Home Assistant WebSocket command (brokered: allowlisted Lovelace subset). */
 	sendWsCommand<T = unknown>(command: Record<string, unknown>): Promise<T>;
 	/**
@@ -520,6 +524,21 @@ export function createHaRestClient(
 		},
 		deleteScriptConfig: (scriptId) =>
 			request<{ result: string }>(`/api/config/script/config/${encodeURIComponent(scriptId)}`, {
+				method: "DELETE"
+			}),
+		getSceneConfig: (sceneId) =>
+			request<Record<string, unknown>>(`/api/config/scene/config/${encodeURIComponent(sceneId)}`),
+		upsertSceneConfig: (sceneId, sceneConfig) => {
+			if (!isPlainObject(sceneConfig)) {
+				throw new HaApiError("Scene config must be a JSON object.", 0, "");
+			}
+			return request<{ result: string }>(`/api/config/scene/config/${encodeURIComponent(sceneId)}`, {
+				method: "POST",
+				body: sceneConfig
+			});
+		},
+		deleteSceneConfig: (sceneId) =>
+			request<{ result: string }>(`/api/config/scene/config/${encodeURIComponent(sceneId)}`, {
 				method: "DELETE"
 			}),
 		sendWsCommand: (command) => {

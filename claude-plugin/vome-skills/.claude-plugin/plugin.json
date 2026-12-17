@@ -1,0 +1,13 @@
+{
+  "name": "vome-skills",
+  "version": "0.1.0",
+  "description": "Guides Claude reads before it changes your Home Assistant through Vome: Home Assistant best practices (from homeassistant-ai/skills), what each Vome refusal means and which tick fixes it, the safe order for changes, ESPHome and Node-RED. The same guides the Vome MCP server serves.",
+  "author": {
+    "name": "Vortitron",
+    "url": "https://vome.io"
+  },
+  "homepage": "https://github.com/Vortitron/home-assistant-mcp/tree/main/claude-plugin/vome-skills",
+  "repository": "https://github.com/Vortitron/home-assistant-mcp",
+  "license": "MIT",
+  "keywords": ["home-assistant", "vome", "mcp", "skills", "best-practices", "automations", "esphome"]
+}

@@ -364,6 +364,19 @@ describe("MCP HTTP server", () => {
 			await client.close();
 		});
 
+		it("still hands out the guides, which need no home", async () => {
+			const client = await connectNew();
+			expect(client.getInstructions()).toContain("ha_get_guide");
+			const guide = await client.callTool({ name: "ha_get_guide", arguments: { name: "vome-access" } });
+			expect(guide.isError).toBeFalsy();
+			expect(textOf(guide)).toContain("Also allow sensitive devices");
+			const { resources } = await client.listResources();
+			expect(resources.map((r) => r.uri)).toContain("skill://vome-access/SKILL.md");
+			const { prompts } = await client.listPrompts();
+			expect(prompts.map((p) => p.name)).toContain("build-automation");
+			await client.close();
+		});
+
 		it("answers every Home Assistant tool with the way to get one, not a broken request", async () => {
 			const client = await connectNew();
 			for (const name of ["ha_get_config", "ha_list_entities", "esphome_list_devices"]) {
@@ -409,7 +422,8 @@ describe("MCP HTTP server", () => {
 		it("starts the next session on that home, with no instructions about having none", async () => {
 			newAccountHasHome = true;
 			const client = await connectNew();
-			expect(client.getInstructions()).toBeUndefined();
+			expect(client.getInstructions()).not.toContain("no home yet");
+			expect(client.getInstructions()).toContain("ha_get_guide");
 			const listed = JSON.parse(textOf(await client.callTool({ name: "vomehome_list_instances", arguments: {} })).split("\n[")[0] ?? "{}");
 			expect(listed.active_instance).toBe("inst-new");
 			await client.close();

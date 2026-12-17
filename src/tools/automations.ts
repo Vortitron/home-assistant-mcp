@@ -5,6 +5,7 @@ import { HaApiError } from "../ha/restClient.js";
 import { evaluateConfigWrite, evaluateDomainWrite } from "../safety.js";
 import { errorResult, getFriendlyName, jsonResult, runTool, type ToolContext } from "./helpers.js";
 import { listCategories, listLabels } from "./organisation.js";
+import { bestPracticeReply } from "../guidance/register.js";
 
 const AUTOMATION_PREFIX = "automation.";
 
@@ -216,11 +217,15 @@ export function registerAutomationTools(server: McpServer, ctx: ToolContext): vo
 		{
 			title: "Create or update automation",
 			description:
-				"Create or update an automation by unique id. 'config' is the automation body (alias, trigger, condition, action, mode). Home Assistant reloads automations automatically after saving. " +
+				"Create or update an automation by unique id. 'config' is the automation body (alias, triggers, conditions, actions, mode). Home Assistant reloads automations automatically after saving. " +
 				"Through Vome the portal checks what it does: an automation whose actions reach a lock, alarm, cover, " +
 				"valve or camera (by entity, device, area, a script it calls, or a scene) needs that device's tick on " +
 				"the key as well as ha:config, and a templated action or target is refused while any of them is not " +
 				"ticked. The refusal names the key and the tick to change on vome.io. " +
+				"The reply carries best_practice warnings (templates where a native trigger or condition exists, device " +
+				"triggers, mode, durations, unknown entities, …) with the guide section for each; they never block the " +
+				"save, and check_only: true returns them without saving. Read ha_get_guide " +
+				"name=home-assistant-best-practices first. " +
 				"Requires HA_ALLOW_WRITE=true and HA_ALLOW_CONFIG_WRITE=true on a direct connection.",
 			inputSchema: {
 				automation_id: z
@@ -228,12 +233,19 @@ export function registerAutomationTools(server: McpServer, ctx: ToolContext): vo
 					.describe("Unique id of the automation (existing id to update, or a new id to create)."),
 				config: z
 					.record(z.string(), z.unknown())
-					.describe("Automation config object: { alias, trigger, condition, action, mode, ... }.")
+					.describe("Automation config object: { alias, trigger, condition, action, mode, ... }."),
+				check_only: z
+					.boolean()
+					.optional()
+					.describe("Only run the best-practice check and return its warnings; save nothing (needs no write access).")
 			},
 			annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }
 		},
-		async ({ automation_id, config }) =>
+		async ({ automation_id, config, check_only }) =>
 			runTool(ctx.logger, "ha_set_automation", async () => {
+				if (check_only) {
+					return jsonResult({ saved: false, automation_id, ...(await bestPracticeReply(ctx, "automation", config, false)) });
+				}
 				const decision = evaluateConfigWrite(ctx.instances.currentSafety());
 				if (!decision.allowed) {
 					return errorResult(`Refused: ${decision.reason}`);
@@ -243,7 +255,8 @@ export function registerAutomationTools(server: McpServer, ctx: ToolContext): vo
 					saved: true,
 					automation_id,
 					result,
-					hint: "Verify with ha_get_state on automation." + automation_id + " or ha_check_config."
+					hint: "Verify with ha_get_state on automation." + automation_id + " or ha_check_config.",
+					...(await bestPracticeReply(ctx, "automation", config, true))
 				});
 			})
 	);

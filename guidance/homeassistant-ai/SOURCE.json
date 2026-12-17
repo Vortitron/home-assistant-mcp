@@ -1,0 +1,7 @@
+{
+	"repo": "https://github.com/homeassistant-ai/skills",
+	"commit": "1eca4b8e788d6c17d900e3ade5ca35298337f319",
+	"committed": "2026-12-14",
+	"license": "MIT",
+	"copied": ["LICENSE", "skills/home-assistant-best-practices"]
+}

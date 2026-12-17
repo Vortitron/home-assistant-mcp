@@ -1746,8 +1746,8 @@
 			"note": "homeassistant-ai/skills vendored at a pinned commit plus Vome's own guides (permissions and refusals, safe changes, ESPHome, Node-RED), served as skill:// resources with a _manifest, as prompts, through ha_get_guide and as the vome-skills Claude Code plugin; no MCP Skills extension (skills/list) because SDK 1.32 has none"
 		},
 		"automatic_edit_backups": {
-			"status": "gap",
-			"note": "every agent edit is snapshotted and can be restored; see ha_manage_backup"
+			"status": "covered",
+			"note": "Vome's broker keeps the old version of every config change any key makes, in the home, and undoes it (vome_list_changes, vome_undo_change, and the owner's Undo button on vome.io); theirs covers only their own agent's edits"
 		},
 		"best_practice_checker": {
 			"status": "covered",
@@ -1760,7 +1760,7 @@
 		},
 		"per_tool_approval_policy": {
 			"status": "not-wanted",
-			"note": "the client's permission rules and the key's scopes do this"
+			"note": "the client's permission rules and the key's scopes do this; powers past the broker (sign-in, radios, third-party code) are their own ticks, off by default"
 		},
 		"ha_app_install": {
 			"status": "covered",

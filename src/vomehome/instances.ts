@@ -201,7 +201,8 @@ export function createInstanceManager(
 			denyDomains: config.safety.denyDomains,
 			allowDomains: config.safety.allowDomains,
 			// Account-wide like the key's tick, not per instance.
-			allowRadio: config.safety.allowRadio === true
+			allowRadio: config.safety.allowRadio === true,
+			allowCode: config.safety.allowCode === true
 		};
 	}
 

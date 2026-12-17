@@ -25,12 +25,24 @@ The owner picks one access level per home. The levels add up:
 |---|---|---|
 | See | `ha:read` | Read states, devices, history, logs, traces, configs. Change nothing. |
 | Control | `ha:write` | Also turn things on and off and set values. |
-| Control + automations | `ha:config` | Also create and change automations, scripts, scenes, helpers, dashboards and integrations, ESPHome YAML and builds, and install apps. |
-| Everything, incl. config files | `ha:files` | Also read and write files in the config folder (`configuration.yaml`, packages, `secrets.yaml`). |
+| Control + automations | `ha:config` | Also create and change automations, scripts, scenes, helpers, dashboards and integrations, ESPHome YAML and builds, and manage apps. Installing new code needs its own tick (below). |
+| Everything, incl. config files | `ha:files` | Also read and write files in the config folder (`configuration.yaml`, packages, `secrets.yaml`). Files can hold code, so the owner gives this only to a key they trust with the whole home. |
 
 Separately, under **Also allow sensitive devices**, each of these is off until the owner ticks it,
 even with Control: **Locks**, **Alarm panels**, **Covers** (garage doors, gates, blinds),
-**Valves** (water and gas shut-offs) and **Cameras** (on/off, snapshots, recordings).
+**Valves** (water and gas shut-offs) and **Cameras** (on/off, snapshots, recordings, and camera
+pictures in dashboard screenshots). An automation, script or scene that would reach one of them,
+saved or run, needs the same tick.
+
+Three more ticks are powers past the broker itself, each off by default and never given by signing
+in or by creating a test home:
+
+- **Change Zigbee, Z-Wave, Matter and Thread networks** (`ha:radio`): pair and remove devices,
+  change Z-Wave settings, read a network key. Needs Control + automations on the home as well.
+- **Install third-party code** (`ha:code`): custom cards' JavaScript (dashboard resources),
+  Marketplace and HACS downloads, add-ons and add-on stores. Vome's own app needs no tick.
+- **Sign in to Home Assistant as you** (`ha:login`): a one-click owner login
+  (`vomehome_get_login_url`). It gets past every other tick and outlives the key.
 
 **Create & reboot instances** (`instances:write`) lets the key start a test Home Assistant. The key
 gets full access to a home it creates, and to no other home it was not given.
@@ -43,6 +55,10 @@ gets full access to a home it creates, and to no other home it was not given.
 | `… ha:config` | The key cannot change configuration here. | Raise it to **Control + automations**. |
 | `… ha:files` | The key cannot touch files here. | Raise it to **Everything, incl. config files**. |
 | `Sensitive devices are off for an API key …` (or a refusal naming `lock`, `alarm_control_panel`, `cover`, `valve`, `camera`) | That device type is blocked for this key. | Tick that type under **Also allow sensitive devices**. |
+| `… ha:radio` / "Change Zigbee, Z-Wave, Matter and Thread networks" | Pairing, removing or changing a radio device, or an automation that does. | Tick **Change Zigbee, Z-Wave, Matter and Thread networks**. |
+| `… ha:code` / "Install third-party code" | Installing a custom card, Marketplace or HACS download, or add-on. | Tick **Install third-party code**. |
+| `… ha:login` | A sign-in link was asked for. | Tick **Sign in to Home Assistant as you** (it is a full owner login: only if they mean it). |
+| `This automation reaches: …` / `This script reaches: …` | What it does, directly or through a script, device, area or scene, needs a tick the key lacks; a templated action or target counts until every sensitive type is ticked. | The tick the reply names, or write the step without a template. |
 | `missing required scope(s): instances:read` / `instances:write` | The key cannot list or create homes. | Tick **Create & reboot instances**, or make a key that has it. |
 | `This key reaches no home yet` | No home is shared with this key. | Share a home with the key, or start a test home with `vomehome_create_instance`. |
 | `Requires HA_ALLOW_WRITE=true` / `HA_ALLOW_CONFIG_WRITE=true` | A local limit on this MCP server (direct mode, or set on purpose). | Change the server's environment, not the Vome key. |
@@ -55,10 +71,9 @@ Nothing was read or changed when a call is refused.
 Stop, tell the user what was refused and which tick would allow it, and wait. Do not go round it:
 
 - no browser session, File editor app, SSH, add-on terminal or other token instead;
-- no automation or script that does what a refused call would. A key with **Control + automations**
-  can save an automation that unlocks a door, because Vome checks the call that saves it, not what
-  it will do later. Do not use that to reach a device type the owner left blocked: propose the
-  automation to the user and let them decide;
+- no automation or script that does what a refused call would. Vome checks what an automation,
+  script or scene reaches when it is saved and when it is run, and refuses a templated step it
+  cannot check; do not try to find a shape it misses. Propose the automation to the user instead;
 - no raw-file edit to change what a config tool was refused for.
 
 Some general Home Assistant guides say "no tool reaches the API? use the browser". Through Vome a

@@ -611,6 +611,7 @@ config.
 | `HA_ALLOW_DOMAINS` | _(any)_ | If set, only these domains may be written. |
 | `HA_ALLOW_CONFIG_WRITE` | off (direct) / permissive (brokered) | Local guard for editing automation config. Same semantics as `HA_ALLOW_WRITE`. |
 | `HA_ALLOW_RADIO` | off (direct) / permissive (brokered) | Local guard for changing Zigbee, Z-Wave, Matter and Thread networks (pairing, removing devices, Z-Wave parameters). Needs `HA_ALLOW_CONFIG_WRITE` too. In brokered mode the API key's "Change Zigbee, Z-Wave, Matter and Thread networks" tick decides, server-side; `false` only adds a local block. |
+| `HA_ALLOW_CODE` | off (direct) / permissive (brokered) | Local guard for installing third-party code: custom cards' JavaScript (dashboard resources), Marketplace and HACS downloads, add-ons and add-on stores. Needs `HA_ALLOW_CONFIG_WRITE` too. In brokered mode the API key's "Install third-party code" tick decides, server-side. Vome's own add-on needs no tick. |
 | `NODERED_URL` | _(disabled)_ | Node-RED editor/admin base URL, e.g. `http://homeassistant.local:1880`. Enables the `nodered_*` tools. |
 | `NODERED_TOKEN` | — | Bearer token if Node-RED `adminAuth` is enabled. |
 | `NODERED_USERNAME` / `NODERED_PASSWORD` | — | Credentials exchanged for a token via `/auth/token`, if you prefer not to mint one by hand. |
@@ -947,7 +948,14 @@ Designed to be safe to point at a real home:
    "Change Zigbee, Z-Wave, Matter and Thread networks" tick (brokered) or
    `HA_ALLOW_RADIO=true` (direct), on top of config writes. See
    [Radios](#radios-zigbee-z-wave-matter-and-thread).
-7. **VomeHome guards.** Rebooting or creating an instance is gated by the matching
+7. **Third-party code has its own switch.** A custom card's JavaScript runs in
+   the owner's browser with their login; a Marketplace or HACS download or an
+   add-on runs inside the home. Once in, none of it is held by any permission,
+   so installing it needs the API key's "Install third-party code" tick
+   (brokered) or `HA_ALLOW_CODE=true` (direct), on top of config writes.
+   Removing code needs no tick. So does a one-click owner sign-in
+   (`vomehome_get_login_url`): its own tick, "Sign in to Home Assistant as you".
+8. **VomeHome guards.** Rebooting or creating an instance is gated by the matching
    scope on your API key (server-enforced); the optional `VOMEHOME_ALLOW_CREATE`
    client flag can add a local block. The VomeHome token is scoped server-side to
    your own account.

@@ -2148,7 +2148,7 @@ describe("encodeForUpload", () => {
 });
 
 describe("hacs", () => {
-	const WRITE = { HA_ALLOW_WRITE: "true", HA_ALLOW_CONFIG_WRITE: "true" };
+	const WRITE = { HA_ALLOW_WRITE: "true", HA_ALLOW_CONFIG_WRITE: "true", HA_ALLOW_CODE: "true" };
 
 	afterEach(() => vi.useRealTimers());
 

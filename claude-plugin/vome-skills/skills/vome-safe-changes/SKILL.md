@@ -54,9 +54,11 @@ One change at a time, each one checked. The user is relying on this home working
 
 ## 5. Putting it back
 
-Vome is adding an undo for changes made through a key (`vome_list_changes`, `vome_undo_change`).
-Until this server has those tools, keep your own way back: before you change an object, keep the
-copy you read in step 1, and if the change goes wrong save that copy back with the same tool.
+Every change a Vome key makes to a home's configuration is listed by `vome_list_changes`, and
+`vome_undo_change` puts one back. The copy of what was there before stays in the home, not on Vome.
+The owner sees the same list on the home's page at vome.io and can undo from there. Undo is a change
+too: it needs the same access level the change did, and it refuses if the object has changed again
+since, unless you pass `force` after asking the user.
 
 A full backup restore is not an undo: it throws away everything since the backup, and restarts
 Home Assistant. Use it only when the user asks for it.

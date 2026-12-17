@@ -1,5 +1,7 @@
 import type { SafetyConfig } from "../config.js";
-import { evaluateConfigWrite, type WriteDecision } from "../safety.js";
+import { evaluateCodeInstall, evaluateConfigWrite, evaluateRadioWrite, type WriteDecision } from "../safety.js";
+import { radioWriteNeedsTick } from "../tools/radioPolicy.js";
+import { codeInstallNeedsTick } from "./codePolicy.js";
 
 /**
  * Which Home Assistant WebSocket commands read and which change something.
@@ -100,8 +102,22 @@ export function inferWsScope(type: string, command: Record<string, unknown> = {}
  * needs beyond inferWsScope. Until then nothing extra is asked locally, and
  * the portal's rules still apply through Vome.
  */
-export function radioWsDecision(_type: string, _safety: SafetyConfig): WriteDecision | null {
-	return null;
+export function radioWsDecision(
+	type: string,
+	safety: SafetyConfig,
+	command?: Record<string, unknown>
+): WriteDecision | null {
+	return radioWriteNeedsTick(type, command) ? evaluateRadioWrite(safety) : null;
+}
+
+/** The "Install third-party code" tick's local twin (ha/codePolicy.ts). */
+export function codeWsDecision(
+	type: string,
+	safety: SafetyConfig,
+	command?: Record<string, unknown>
+): WriteDecision | null {
+	const isRead = (t: string, c?: Record<string, unknown>) => inferWsScope(t, c ?? {}) === "read";
+	return codeInstallNeedsTick(type, command, isRead) ? evaluateCodeInstall(safety) : null;
 }
 
 export interface WsDecision extends WriteDecision {
@@ -144,9 +160,13 @@ export function evaluateWsCommand(
 			reason: `'${type}' reaches ${namespace} devices, and '${namespace}' is in HA_DENY_DOMAINS.`
 		};
 	}
-	const radio = radioWsDecision(type, safety);
+	const radio = radioWsDecision(type, safety, command);
 	if (radio && !radio.allowed) {
 		return { ...radio, scope };
+	}
+	const code = codeWsDecision(type, safety, command);
+	if (code && !code.allowed) {
+		return { ...code, scope };
 	}
 	if (scope === "read") {
 		return { allowed: true, scope, reason: "ok" };

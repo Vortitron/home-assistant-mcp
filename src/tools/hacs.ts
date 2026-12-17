@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { evaluateConfigWrite } from "../safety.js";
+import { evaluateCodeInstall, evaluateConfigWrite } from "../safety.js";
 import { errorResult, jsonResult, runTool, truncate, type ToolContext } from "./helpers.js";
 
 /**
@@ -340,7 +340,7 @@ export function registerHacsTools(server: McpServer, ctx: ToolContext): void {
 				"default list) becomes installable at all. A catalogue repository needs no adding.\n\n" +
 				"The Marketplace only adds custom repositories once the admin has connected GitHub in " +
 				"Settings → Marketplace. HACS reports success even when an add silently failed, so this " +
-				"tool confirms by re-listing repositories and checking the new one actually appears.",
+				"tool confirms by re-listing repositories and checking the new one actually appears. Through Vome it also needs the key's \"Install third-party code\" tick (ha:code), off by default: this puts someone else's code into the home, where it runs with more than any key has. The owner turns it on at vome.io (Account → API tokens); locally HA_ALLOW_CODE.",
 			inputSchema: {
 				repository: z.string().describe("GitHub 'owner/repo' or its URL, e.g. 'me/my-integration'."),
 				category: z
@@ -351,7 +351,7 @@ export function registerHacsTools(server: McpServer, ctx: ToolContext): void {
 		},
 		async ({ repository, category }) =>
 			runTool(ctx.logger, "ha_hacs_add_repository", async () => {
-				const decision = evaluateConfigWrite(ctx.instances.currentSafety());
+				const decision = evaluateCodeInstall(ctx.instances.currentSafety());
 				if (!decision.allowed) {
 					return errorResult(refuseWrite(ctx));
 				}
@@ -401,7 +401,7 @@ export function registerHacsTools(server: McpServer, ctx: ToolContext): void {
 				"integration needs a Home Assistant restart before it can be set up; the Marketplace " +
 				"loads a first install without one (it raises a repair when a restart is needed). " +
 				"The Marketplace refuses until the admin has accepted its warning in Settings → " +
-				"Marketplace, and won't replace a built-in integration from here. Requires ha:config.",
+				"Marketplace, and won't replace a built-in integration from here. Requires ha:config. Through Vome it also needs the key's \"Install third-party code\" tick (ha:code), off by default: this puts someone else's code into the home, where it runs with more than any key has. The owner turns it on at vome.io (Account → API tokens); locally HA_ALLOW_CODE.",
 			inputSchema: {
 				repository: z.string().describe("Repository id or 'owner/repo' full name."),
 				version: z.string().optional().describe("Specific version/tag to install. Omit for the latest.")
@@ -410,7 +410,7 @@ export function registerHacsTools(server: McpServer, ctx: ToolContext): void {
 		},
 		async ({ repository, version }) =>
 			runTool(ctx.logger, "ha_hacs_download_repository", async () => {
-				const decision = evaluateConfigWrite(ctx.instances.currentSafety());
+				const decision = evaluateCodeInstall(ctx.instances.currentSafety());
 				if (!decision.allowed) {
 					return errorResult(refuseWrite(ctx));
 				}

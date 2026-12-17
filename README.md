@@ -259,6 +259,8 @@ stays behind a full browser login on the portal.
 | `vomehome_get_login_url` | A one-click link that opens a hosted Home Assistant signed in as its owner. It is a full owner login that gets past every permission on the key and outlives it, so the key needs its own tick, **Sign in to Home Assistant as you**, plus Configure on that home. |
 | `vomehome_list_backups` | Backups in the home's Vome backup location (needs `ha:files`). |
 | `vomehome_backup_download_link` | A link to download one backup's `.tar`, good for about 15 minutes (needs `ha:files`). |
+| `vome_list_changes` | The configuration changes keys have made to this home through Vome, newest first: when, which key and client, what changed, and whether it can be undone. Filter by key (`"mine"`), kind or object. Needs `ha:read`. |
+| `vome_undo_change` | Undo one of them: Vome puts back the version from before it. Needs the tick the change needed (Configure, or Files for a file). Refuses, showing both versions, if the object changed again since; `force: true` undoes anyway. The undo is itself recorded, so it can be undone. |
 | `vomehome_create_guest_link` | Create a non-admin HA user + one-click login URL for sharing (needs `HA_ALLOW_CONFIG_WRITE`). Vome-hosted instances only. |
 | `vomehome_list_guest_links` | List guest links for an instance, revoked ones included. |
 | `vomehome_revoke_guest_link` | Revoke a guest link immediately. |
@@ -900,6 +902,21 @@ VomeHome portal, which:
 
 Because the policy lives on the server, the agent cannot bypass it — that's the
 difference between a guardrail and a boundary.
+
+**Undo for every change a key makes.** Because every change passes the broker,
+Vome can keep it undoable whichever client made it: this server, the hosted
+one, a script with curl. Before an automation, script, scene, dashboard,
+helper, area, label, category, entity or device setting, the energy settings or
+a file is changed, the broker writes the old version into the home
+(`/config/.vome/changes/<id>.json`, through the Vome component) and records on
+vome.io only which object changed, when and by which key. The owner sees
+"Changes made by your keys" on the home's page on vome.io, with an Undo button
+on each; the agent has `vome_list_changes` and `vome_undo_change`. An undo
+needs the same tick on the key as the change did, is audited, and is a change
+of its own. A home whose component cannot take the copy still gets its change,
+recorded as "no undo copy". Service calls are not changes in this sense and
+are not listed. On a direct connection nothing passes Vome, so there is
+nothing to undo.
 
 ```json
 {

@@ -47,9 +47,12 @@ metadata:
 >    options flows are `ha_config_flow` / `ha_config_entry_options`; traces are `ha_list_traces` /
 >    `ha_get_trace`; the Marketplace is the `ha_hacs_*` tools; Supervisor and apps are
 >    `ha_supervisor_api`.
->    This server has no tool for dashboard resources (`lovelace/resources`): ask the user to add a
->    resource in Settings → Dashboards → Resources rather than writing it another way.
->    There is no dashboard screenshot tool here; `ha_view_snapshot` gives what a view shows as data.
+>    Anything else on Home Assistant's WebSocket API goes through `ha_ws_command`
+>    (`ha_list_ws_commands` lists what the home accepts and which need **Control + automations**).
+>    Dashboard resources (custom cards' JavaScript and CSS) are `ha_list_dashboard_resources` and
+>    its siblings.
+>    To see a dashboard as it looks, use `ha_dashboard_screenshot`; `ha_view_snapshot` gives what a
+>    view shows as data.
 >    This server has no blueprint tools: give the user the blueprint to import.
 > 3. **"Managed YAML editing" means** `ha_edit_config_file` (exact find-and-replace edits) or
 >    `ha_write_config_file`: each checks the configuration after writing and puts the file back if

@@ -24,6 +24,13 @@ export interface SafetyConfig {
 	 * Optional so a hand-built policy without it is refused, not allowed.
 	 */
 	allowRadio?: boolean;
+	/**
+	 * Allow installing third-party code: dashboard resources (custom cards'
+	 * JavaScript), Marketplace/HACS downloads, add-ons. HA_ALLOW_CODE, off by
+	 * default in direct mode; through Vome it defaults on and the API key's
+	 * "Install third-party code" tick decides. Optional, like allowRadio.
+	 */
+	allowCode?: boolean;
 }
 
 export interface EsphomeConfig {
@@ -356,6 +363,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 	const allowWrite = parseBoolean(env.HA_ALLOW_WRITE, brokered);
 	const allowConfigWrite = parseBoolean(env.HA_ALLOW_CONFIG_WRITE, brokered);
 	const allowRadio = parseBoolean(env.HA_ALLOW_RADIO, brokered);
+	const allowCode = parseBoolean(env.HA_ALLOW_CODE, brokered);
 	const instances = buildInstanceRegistry(
 		parsedInstances,
 		vomehomeInstanceId,
@@ -376,7 +384,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 			allowConfigWrite,
 			denyDomains: parseDomainList(env.HA_DENY_DOMAINS, brokered ? "" : DEFAULT_DENY_DOMAINS),
 			allowDomains: parseDomainList(env.HA_ALLOW_DOMAINS, ""),
-			allowRadio
+			allowRadio,
+			allowCode
 		},
 		// One route to ESPHome: the VomeHome relay. There is nothing to configure
 		// and nothing to enable separately — if HA is brokered, ESPHome is too.

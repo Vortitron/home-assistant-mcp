@@ -314,7 +314,7 @@ describe("dashboard resources", () => {
 		const sendWsCommand = vi.fn(async (command: Record<string, unknown>) =>
 			command.type === "lovelace/resources" ? [{ id: "r1", type: "module", url: "/local/card.js" }] : { id: "r2" }
 		);
-		const server = harness({ env: WRITE, rest: { sendWsCommand } });
+		const server = harness({ env: { ...WRITE, HA_ALLOW_CODE: "true" }, rest: { sendWsCommand } });
 		expect(jsonOf(await server.call("ha_list_dashboard_resources")).count).toBe(1);
 		await server.call("ha_set_dashboard_resource", { url: "/local/new.js" });
 		expect(sendWsCommand).toHaveBeenLastCalledWith({ type: "lovelace/resources/create", res_type: "module", url: "/local/new.js" });

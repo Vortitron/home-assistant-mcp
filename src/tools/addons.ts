@@ -1,3 +1,4 @@
+import { codeWsDecision } from "../ha/wsPolicy.js";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { errorResult, jsonResult, runTool, type ToolContext } from "./helpers.js";
@@ -239,6 +240,15 @@ export function registerAddonTools(server: McpServer, ctx: ToolContext): void {
 								"(write:false in VOMEHOME_INSTANCES). Otherwise the API key decides."
 							: "Writes disabled (set HA_ALLOW_WRITE=true in direct mode)."
 					);
+				}
+				const code = codeWsDecision("supervisor/api", safety, {
+					type: "supervisor/api",
+					endpoint,
+					method,
+					data
+				} as Record<string, unknown>);
+				if (code && !code.allowed) {
+					return errorResult(`Refused: installing an add-on or adding an add-on store puts third-party code into the home. ${code.reason}`);
 				}
 				if (method !== "get" && carriesRedaction(data)) {
 					return errorResult(

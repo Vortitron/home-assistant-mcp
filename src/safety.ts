@@ -103,3 +103,21 @@ export function evaluateRadioWrite(safety: SafetyConfig): WriteDecision {
 export function evaluateRadioService(safety: SafetyConfig): WriteDecision {
 	return safety.allowRadio === true ? { allowed: true, reason: OK } : { allowed: false, reason: RADIO_OFF };
 }
+
+const CODE_OFF =
+	"Installing third-party code is off. Set HA_ALLOW_CODE=true to allow custom cards' JavaScript, Marketplace " +
+	"and HACS downloads and add-ons (through Vome, the API key's own \"Install third-party code\" tick decides " +
+	"instead).";
+
+/**
+ * Installing someone else's code into the home (see ha/codePolicy.ts).
+ * Needs config writes and HA_ALLOW_CODE; through Vome the key's
+ * "Install third-party code" tick is the real boundary.
+ */
+export function evaluateCodeInstall(safety: SafetyConfig): WriteDecision {
+	const config = evaluateConfigWrite(safety);
+	if (!config.allowed) {
+		return config;
+	}
+	return safety.allowCode === true ? { allowed: true, reason: OK } : { allowed: false, reason: CODE_OFF };
+}

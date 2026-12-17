@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { evaluateConfigWrite } from "../safety.js";
+import { evaluateCodeInstall, evaluateConfigWrite } from "../safety.js";
 import { errorResult, jsonResult, runTool, type ToolContext } from "./helpers.js";
 import { CONFIGURE_NOTE } from "./wsCommands.js";
 
@@ -43,7 +43,7 @@ export function registerDashboardResourceTools(server: McpServer, ctx: ToolConte
 	server.registerTool(
 		"ha_set_dashboard_resource",
 		{
-			title: "Add or change dashboard resource",
+			title: "Add or change dashboard resource Through Vome it also needs the key's \"Install third-party code\" tick (ha:code), off by default: this puts someone else's code into the home, where it runs with more than any key has. The owner turns it on at vome.io (Account → API tokens); locally HA_ALLOW_CODE.",
 			description:
 				"Register a custom card's JavaScript module (type 'module', the usual) or a stylesheet " +
 				"('css'), or change one by resource_id. Prefer a file already in the home ('/local/my-card.js' " +
@@ -60,7 +60,7 @@ export function registerDashboardResourceTools(server: McpServer, ctx: ToolConte
 		},
 		async ({ resource_id, url, type }) =>
 			runTool(ctx.logger, "ha_set_dashboard_resource", async () => {
-				const decision = evaluateConfigWrite(ctx.instances.currentSafety());
+				const decision = evaluateCodeInstall(ctx.instances.currentSafety());
 				if (!decision.allowed) {
 					return errorResult(`Refused: ${decision.reason}`);
 				}

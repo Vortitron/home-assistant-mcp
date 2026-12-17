@@ -4714,7 +4714,12 @@ describe("repairs", () => {
 		expect(body.issues[1].title).toBe("Supernotify recipients in YAML are ignored");
 		expect(body.issues[1].description).toBe("6 recipients were imported.");
 		expect(sendWsCommand).toHaveBeenCalledWith(
-			expect.objectContaining({ type: "frontend/get_translations", category: "issues", integration: ["supernotify", "hassio"] })
+			// The raiser's translations are asked for as well as the subject's: the words are the raiser's.
+			expect.objectContaining({
+				type: "frontend/get_translations",
+				category: "issues",
+				integration: ["supernotify", "homeassistant", "hassio"]
+			})
 		);
 	});
 

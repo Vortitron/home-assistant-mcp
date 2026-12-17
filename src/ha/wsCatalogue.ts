@@ -42,7 +42,7 @@ export const CURATED_WS_COMMANDS: Readonly<Record<string, string>> = {
 	"blueprint/import": "Fetch a blueprint from a URL (does not save it).",
 	"blueprint/save": "Save a blueprint's YAML to the blueprints folder.",
 	"blueprint/delete": "Delete a blueprint file.",
-	"blueprint/substitute": "Turn an automation or script made from a blueprint into a plain one.",
+	"blueprint/substitute": "The config an automation or script made from a blueprint amounts to (saves nothing).",
 	"zone/list": "Zones created in the UI (not the home zone, not YAML zones).",
 	"zone/create": "Create a zone.",
 	"zone/update": "Change a zone.",

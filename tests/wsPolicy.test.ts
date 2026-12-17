@@ -43,6 +43,7 @@ const READS = [
 	"lovelace/resources",
 	"lovelace/dashboards/list",
 	"blueprint/list",
+	"blueprint/substitute",
 	"vomesync/ws_commands/list",
 	"config_entries/get",
 	"marketplace/repositories/list"

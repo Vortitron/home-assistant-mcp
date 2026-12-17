@@ -123,7 +123,7 @@ settings gives an AI app on Home Assistant's own server those tools too.
 | `ha_set_assist_pipeline` | Change a voice assistant's fields (e.g. `stt_engine: stt.vome_hearing`), by id or name; the rest are kept, since the pipeline is read and sent back whole. `make_preferred` makes it the preferred one. Needs `HA_ALLOW_CONFIG_WRITE` / `ha:config`. |
 | `ha_clear_system_log` | Empty the structured error store (only needs `HA_ALLOW_WRITE`). |
 | `ha_set_log_level` | Change logging for one integration at runtime (only needs `HA_ALLOW_WRITE`). |
-| `ha_set_automation` | Create or update an automation (also needs `HA_ALLOW_CONFIG_WRITE`). |
+| `ha_set_automation` | Create or update an automation (also needs `HA_ALLOW_CONFIG_WRITE`). Through Vome, one whose actions reach a lock, alarm, cover, valve or camera (by entity, device, area, a called script or a scene) also needs that device's tick on the key, and a templated action or target is refused until every sensitive device is ticked. |
 | `ha_set_helper` | Create or update a helper — no `configuration.yaml`, no restart. |
 | `ha_read_config_file` | Read a file under the config directory: text by default, or `encoding: 'base64'` for a binary asset. A JPEG, PNG, GIF or WebP comes back as an image (needs `ha:files`). |
 | `ha_write_config_file` | Replace a file under the config directory — text by default, or `encoding: 'base64'` for a binary asset; checks the config and restores the file if it fails (needs `ha:files`). |
@@ -134,7 +134,7 @@ settings gives an AI app on Home Assistant's own server those tools too.
 | `ha_move_config_file` | Move or rename one file under the config directory, creating folders on the way; never overwrites unless asked. Names its target home like a write (needs `ha:files`, and Vome add-on 0.3.66 / integration 0.9.51). |
 | `ha_delete_helper` | Delete a stored helper. Refuses when the id looks shared with a `configuration.yaml` helper, because Home Assistant would take that entity down with it. |
 | `ha_delete_automation` | Delete an automation (also needs `HA_ALLOW_CONFIG_WRITE`). |
-| `ha_get_script` / `ha_set_script` / `ha_delete_script` | Scripts by id, the same way as automations: put a step several automations share in one script. Writes need `HA_ALLOW_CONFIG_WRITE`. |
+| `ha_get_script` / `ha_set_script` / `ha_delete_script` | Scripts by id, the same way as automations: put a step several automations share in one script. Writes need `HA_ALLOW_CONFIG_WRITE`; through Vome a script is checked for the sensitive devices it reaches, like an automation. |
 | `ha_set_scene` / `ha_delete_scene` | Create, change or delete a scene. `ha_set_scene` takes a config, or captures what entities and devices are doing now (`capture_entities`, `capture_devices`) as the scene editor's save does. A scene that sets a lock, alarm, cover, valve or camera needs that device's tick on the key as well as `ha:config`, because turning the scene on sets it (needs `HA_ALLOW_CONFIG_WRITE`). |
 | `ha_activate_scene` | Turn on scenes, optionally over a transition (`ha:write`). Through Vome a scene that sets a sensitive device needs that device's tick too, checked by the portal against what the scene sets. |
 | `ha_import_blueprint` / `ha_delete_blueprint` | Import a blueprint from a URL (GitHub, the community forum, a raw YAML link) and save it; the reply names the source. Installing someone else's YAML, so it needs `ha:config` (`HA_ALLOW_CONFIG_WRITE`). Delete is refused by Home Assistant while something uses it. |
@@ -157,7 +157,7 @@ settings gives an AI app on Home Assistant's own server those tools too.
 | `ha_adjust_statistic` | Correct one 5-minute bucket of a statistic, by new value or by adjustment, as Developer Tools → Statistics does (needs `HA_ALLOW_CONFIG_WRITE`). |
 | `ha_remove_entity` | Remove an orphaned registry entry (needs `HA_ALLOW_CONFIG_WRITE`). |
 | `ha_matter_reinterview` | The Matter device page's Re-interview, for a device whose endpoints changed after a firmware update (needs `HA_ALLOW_CONFIG_WRITE`). |
-| `ha_trigger_automation` | Manually run an automation now. |
+| `ha_trigger_automation` | Manually run an automation now. Through Vome, running an automation or script (or turning on a scene) that reaches a sensitive device needs that device's tick, even when the owner wrote it. |
 | `ha_reload_automations` | Reload automations without restarting. |
 
 ### Lovelace dashboards (direct HA or VomeHome brokered)

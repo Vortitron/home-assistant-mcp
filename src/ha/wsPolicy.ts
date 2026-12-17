@@ -49,7 +49,8 @@ const CONFIG_ENTRY_READ = new Set([
 ]);
 /** Core commands with no namespace that only read. Every other bare one is refused. */
 export const BARE_READ_COMMANDS = new Set(["extract_from_target"]);
-const CONFIG_READ = new Set(["automation/config", "script/config"]);
+/** blueprint/substitute only renders a blueprint's config; the portal uses it to check what one reaches. */
+const CONFIG_READ = new Set(["automation/config", "script/config", "blueprint/substitute"]);
 const WRITE_MARKERS = ["/save", "/create", "/delete", "/update", "/set", "/remove", "/reload"];
 /** Refused to every key: they would issue a Home Assistant credential, or run code in Core. */
 export const DENIED_PREFIXES = ["auth/", "debug_console/"];

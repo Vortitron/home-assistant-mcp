@@ -347,7 +347,15 @@ export function createInstanceManager(
 		deleteSceneConfig: (sceneId) => currentRest().deleteSceneConfig(sceneId),
 		sendWsCommand: (command) => currentRest().sendWsCommand(command),
 		speechToText: (entityId, wavBase64, language) => currentRest().speechToText(entityId, wavBase64, language),
-		dashboardScreenshot: (screenshot) => currentRest().dashboardScreenshot(screenshot)
+		dashboardScreenshot: (screenshot) => currentRest().dashboardScreenshot(screenshot),
+		// Optional on the client (a direct one has no such thing), so it is
+		// looked up on the active client: tools ask whether it is there.
+		get runOperation() {
+			const client = currentRest();
+			return client.runOperation
+				? <T = unknown>(key: string, params?: Record<string, unknown>) => client.runOperation!<T>(key, params)
+				: undefined;
+		}
 	};
 
 	return {

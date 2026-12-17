@@ -3,6 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { loadConfig } from "../src/config.js";
 import { createLogger } from "../src/logger.js";
+import { createBrokeredHaRestClient } from "../src/ha/brokeredClient.js";
 import { createInstanceManager } from "../src/vomehome/instances.js";
 import type { HaRestClient } from "../src/ha/restClient.js";
 import type { HaWsClient } from "../src/ha/wsClient.js";
@@ -349,5 +350,34 @@ describe("vomehome multi-instance tools", () => {
 		registerVomeHomeTools(server as unknown as McpServer, ctx);
 		const result = await server.call("vomehome_use_instance", { instance_id: "x" });
 		expect(result.isError).toBe(true);
+	});
+});
+
+describe("the router in front of the per-instance clients", () => {
+	it("forwards every method the brokered client has", () => {
+		// 0.28.0 shipped runOperation on the brokered client and not here. It is
+		// optional, so nothing failed to compile, and ha_fix_repair,
+		// ha_review_statistics and ha_clear_statistics refused on every hosted home.
+		const config = loadConfig(BROKER_ENV);
+		const mgr = createInstanceManager(config, logger);
+		const missing = Object.keys(createBrokeredHaRestClient(config, logger)).filter((name) => !(name in mgr.rest));
+		expect(missing).toEqual([]);
+	});
+
+	it("sends a guarded operation to the active home's route", async () => {
+		const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => jsonResponse({ summary: "5", count: 5 }));
+		vi.stubGlobal("fetch", fetchMock);
+		const mgr = createInstanceManager(loadConfig(BROKER_ENV), logger);
+		expect(await mgr.rest.runOperation?.("clear_statistics", { group: "short_lived" })).toEqual({ summary: "5", count: 5 });
+		const [url, init] = fetchMock.mock.calls[0];
+		expect(url).toBe("https://vome.io/api/v1/instances/rly-house/ha/operations/clear_statistics");
+		expect(init?.method).toBe("POST");
+		expect(JSON.parse(String(init?.body))).toEqual({ group: "short_lived" });
+	});
+
+	it("has no guarded operations on a direct connection", () => {
+		const direct = { getConfig: async () => ({}) } as unknown as HaRestClient;
+		const mgr = createInstanceManager(loadConfig({ HA_URL: "http://ha.local:8123", HA_TOKEN: "t" }), logger, direct);
+		expect(mgr.rest.runOperation).toBeUndefined();
 	});
 });

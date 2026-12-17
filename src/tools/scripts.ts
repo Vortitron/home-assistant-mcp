@@ -53,8 +53,12 @@ export function registerScriptTools(server: McpServer, ctx: ToolContext): void {
 			description:
 				"Create or update a script by id. 'config' is the script body ({ alias, sequence, fields, " +
 				"mode, ... }); Home Assistant reloads scripts after saving. Use it for a step several " +
-				"automations share, then call it from each with action 'script.<id>'. Requires " +
-				"HA_ALLOW_WRITE=true and HA_ALLOW_CONFIG_WRITE=true.",
+				"automations share, then call it from each with action 'script.<id>'. " +
+				"Through Vome the portal checks what its sequence reaches, saving it and running it alike: a step that " +
+				"reaches a lock, alarm, cover, valve or camera (by entity, device, area, another script or a scene) needs " +
+				"that device's tick on the key as well as ha:config, and a templated action or target is refused while " +
+				"any of them is not ticked. The refusal names the key and the tick to change on vome.io. Requires " +
+				"HA_ALLOW_WRITE=true and HA_ALLOW_CONFIG_WRITE=true on a direct connection.",
 			inputSchema: {
 				script_id: scriptIdSchema,
 				config: z

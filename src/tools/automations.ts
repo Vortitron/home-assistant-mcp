@@ -216,7 +216,12 @@ export function registerAutomationTools(server: McpServer, ctx: ToolContext): vo
 		{
 			title: "Create or update automation",
 			description:
-				"Create or update an automation by unique id. 'config' is the automation body (alias, trigger, condition, action, mode). Home Assistant reloads automations automatically after saving. Requires HA_ALLOW_WRITE=true and HA_ALLOW_CONFIG_WRITE=true.",
+				"Create or update an automation by unique id. 'config' is the automation body (alias, trigger, condition, action, mode). Home Assistant reloads automations automatically after saving. " +
+				"Through Vome the portal checks what it does: an automation whose actions reach a lock, alarm, cover, " +
+				"valve or camera (by entity, device, area, a script it calls, or a scene) needs that device's tick on " +
+				"the key as well as ha:config, and a templated action or target is refused while any of them is not " +
+				"ticked. The refusal names the key and the tick to change on vome.io. " +
+				"Requires HA_ALLOW_WRITE=true and HA_ALLOW_CONFIG_WRITE=true on a direct connection.",
 			inputSchema: {
 				automation_id: z
 					.string()
@@ -283,7 +288,10 @@ export function registerAutomationTools(server: McpServer, ctx: ToolContext): vo
 		{
 			title: "Trigger automation",
 			description:
-				"Manually run an automation's actions now (automation.trigger). Accepts entity_id or unique id. Set skip_condition=false to also evaluate conditions. Requires writes to be enabled.",
+				"Manually run an automation's actions now (automation.trigger). Accepts entity_id or unique id. Set skip_condition=false to also evaluate conditions. " +
+				"Through Vome running it needs ha:write, and the portal checks what its actions reach: one that reaches a " +
+				"lock, alarm, cover, valve or camera (directly, through a device, an area, a script or a scene) needs that " +
+				"device's tick on the key, and the refusal says which. Requires writes to be enabled on a direct connection.",
 			inputSchema: {
 				automation: z.string().describe("entity_id (automation.xxx) or unique id."),
 				skip_condition: z

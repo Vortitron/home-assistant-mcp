@@ -1256,9 +1256,11 @@
 			"ours": [
 				"ha_adjust_statistic",
 				"ha_set_log_level",
-				"ha_clear_system_log"
+				"ha_clear_system_log",
+				"ha_review_statistics",
+				"ha_clear_statistics"
 			],
-			"note": "no recorder purge/clear-statistics/fix-statistics actions",
+			"note": "clears statistics that have no entity (0.28.0, through Vome, never ones the energy dashboard uses); no recorder purge or fix-statistics",
 			"params": {
 				"action": [],
 				"data": [],
@@ -1347,9 +1349,10 @@
 			"ours": [
 				"ha_call_service",
 				"ha_list_repairs",
-				"ha_ignore_repair"
+				"ha_ignore_repair",
+				"ha_fix_repair"
 			],
-			"note": "update.install works; no release notes, skip, or running a repair's fix flow",
+			"note": "update.install works, and ha_fix_repair runs a repair's fix (0.28.0); no release notes or skip",
 			"params": {
 				"action": [],
 				"entity_ids": [],

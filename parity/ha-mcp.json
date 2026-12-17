@@ -333,7 +333,7 @@
 				"ha_set_automation",
 				"ha_trigger_automation"
 			],
-			"note": "create/update covered; no config_hash guard against overwriting a concurrent edit, no best-practice checker, no python_transform partial edit",
+			"note": "create/update covered; no config_hash guard against overwriting a concurrent edit, no python_transform partial edit",
 			"params": {
 				"config": [],
 				"entity_id": [],
@@ -1742,16 +1742,24 @@
 			"note": "they serve a small search-based catalogue for small-context and local models; we always list ~140 tools"
 		},
 		"skills_as_resources": {
-			"status": "gap",
-			"note": "they bundle homeassistant-ai/skills as MCP resources and ha_get_skill_guide; we have no best-practice guidance served from the server"
+			"status": "covered",
+			"ours": [
+				"ha_get_guide"
+			],
+			"note": "homeassistant-ai/skills vendored at a pinned commit plus Vome's own guides (permissions and refusals, safe changes, ESPHome, Node-RED), served as skill:// resources with a _manifest, as prompts, through ha_get_guide and as the vome-skills Claude Code plugin; no MCP Skills extension (skills/list) because SDK 1.32 has none"
 		},
 		"automatic_edit_backups": {
 			"status": "gap",
 			"note": "every agent edit is snapshotted and can be restored; see ha_manage_backup"
 		},
 		"best_practice_checker": {
-			"status": "gap",
-			"note": "automation/script/dashboard writes are linted against HA best practice before saving"
+			"status": "covered",
+			"ours": [
+				"ha_set_automation",
+				"ha_set_script",
+				"ha_save_dashboard"
+			],
+			"note": "saves return best_practice warnings (never refuse) with the guide section for each; check_only lints without saving; adds dashboard rules, unknown entities, duration spellings, unused/out-of-order variables; their wait_template rule deliberately not ported (the guide says the opposite); no auto-embedding of guide text in the reply and no MandatoryBPS opt-out"
 		},
 		"per_tool_approval_policy": {
 			"status": "not-wanted",

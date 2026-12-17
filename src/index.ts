@@ -10,6 +10,7 @@ import { runDoctor } from "./cli/doctor.js";
 import { runTunnel } from "./cli/tunnel.js";
 import { runServe } from "./cli/serve.js";
 import { SERVER_NAME, SERVER_VERSION } from "./version.js";
+import { registerGuidance, serverInstructions } from "./guidance/register.js";
 
 async function main(): Promise<void> {
 	dotenv.config();
@@ -54,8 +55,9 @@ async function main(): Promise<void> {
 	});
 	const { ws } = ctx;
 
-	const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION });
+	const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { instructions: serverInstructions() });
 	registerAllTools(server, ctx);
+	registerGuidance(server);
 
 	const transport = new StdioServerTransport();
 	await server.connect(transport);

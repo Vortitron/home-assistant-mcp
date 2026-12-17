@@ -47,6 +47,7 @@ import { registerZoneTools } from "./zones.js";
 import { registerCalendarTools } from "./calendar.js";
 import { registerConfigObjectTools } from "./configObjects.js";
 import { registerRadioTools } from "./radios.js";
+import { registerGuideTool } from "../guidance/register.js";
 
 /**
  * Registers every tool group on the given server.
@@ -105,4 +106,6 @@ export function registerAllTools(rawServer: McpServer, ctx: ToolContext): void {
 	registerCalendarTools(server, ctx);
 	registerConfigObjectTools(server, ctx);
 	registerRadioTools(server, ctx);
+	// Reads no home: on the unwrapped server, so it works with none and is not stamped.
+	registerGuideTool(rawServer, ctx);
 }

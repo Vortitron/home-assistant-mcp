@@ -28,6 +28,7 @@
 		"dist",
 		"README.md",
 		"LICENSE",
+		"NOTICE",
 		".env.example"
 	],
 	"engines": {
@@ -43,7 +44,8 @@
 		"lint": "eslint .",
 		"lint:fix": "eslint . --fix",
 		"test": "vitest run",
-		"test:watch": "vitest"
+		"test:watch": "vitest",
+		"guidance": "node scripts/build-guidance.mjs"
 	},
 	"keywords": [
 		"mcp",

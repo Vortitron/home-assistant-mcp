@@ -33,6 +33,12 @@
       "category": "productivity"
     },
     {
+      "name": "vome-skills",
+      "source": "./claude-plugin/vome-skills",
+      "description": "Guides Claude reads before changing your home: Home Assistant best practices, what a Vome refusal means and which tick fixes it, safe changes, ESPHome and Node-RED.",
+      "category": "productivity"
+    },
+    {
       "name": "vome-esphome",
       "source": "./claude-plugin/vome-esphome",
       "description": "A side pane for ESPHome: a map of the device from its YAML, and the build Claude is running as it happens.",

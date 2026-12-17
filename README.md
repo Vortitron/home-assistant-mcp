@@ -123,7 +123,7 @@ settings gives an AI app on Home Assistant's own server those tools too.
 | `ha_set_assist_pipeline` | Change a voice assistant's fields (e.g. `stt_engine: stt.vome_hearing`), by id or name; the rest are kept, since the pipeline is read and sent back whole. `make_preferred` makes it the preferred one. Needs `HA_ALLOW_CONFIG_WRITE` / `ha:config`. |
 | `ha_clear_system_log` | Empty the structured error store (only needs `HA_ALLOW_WRITE`). |
 | `ha_set_log_level` | Change logging for one integration at runtime (only needs `HA_ALLOW_WRITE`). |
-| `ha_set_automation` | Create or update an automation (also needs `HA_ALLOW_CONFIG_WRITE`). Through Vome, one whose actions reach a lock, alarm, cover, valve or camera (by entity, device, area, a called script or a scene) also needs that device's tick on the key, and a templated action or target is refused until every sensitive device is ticked. |
+| `ha_set_automation` | Create or update an automation (also needs `HA_ALLOW_CONFIG_WRITE`). Through Vome, one whose actions reach a lock, alarm, cover, valve or camera (by entity, device, area, a called script or a scene) also needs that device's tick on the key, and a templated action or target is refused until every sensitive device is ticked. The reply carries [best-practice warnings](#best-practice-check-on-saves); `check_only: true` returns them without saving. |
 | `ha_set_helper` | Create or update a helper — no `configuration.yaml`, no restart. |
 | `ha_read_config_file` | Read a file under the config directory: text by default, or `encoding: 'base64'` for a binary asset. A JPEG, PNG, GIF or WebP comes back as an image (needs `ha:files`). |
 | `ha_write_config_file` | Replace a file under the config directory — text by default, or `encoding: 'base64'` for a binary asset; checks the config and restores the file if it fails (needs `ha:files`). |
@@ -134,7 +134,7 @@ settings gives an AI app on Home Assistant's own server those tools too.
 | `ha_move_config_file` | Move or rename one file under the config directory, creating folders on the way; never overwrites unless asked. Names its target home like a write (needs `ha:files`, and Vome add-on 0.3.66 / integration 0.9.51). |
 | `ha_delete_helper` | Delete a stored helper. Refuses when the id looks shared with a `configuration.yaml` helper, because Home Assistant would take that entity down with it. |
 | `ha_delete_automation` | Delete an automation (also needs `HA_ALLOW_CONFIG_WRITE`). |
-| `ha_get_script` / `ha_set_script` / `ha_delete_script` | Scripts by id, the same way as automations: put a step several automations share in one script. Writes need `HA_ALLOW_CONFIG_WRITE`; through Vome a script is checked for the sensitive devices it reaches, like an automation. |
+| `ha_get_script` / `ha_set_script` / `ha_delete_script` | Scripts by id, the same way as automations: put a step several automations share in one script. Writes need `HA_ALLOW_CONFIG_WRITE`; through Vome a script is checked for the sensitive devices it reaches, like an automation. A save carries best-practice warnings, and `check_only` works as for automations. |
 | `ha_set_scene` / `ha_delete_scene` | Create, change or delete a scene. `ha_set_scene` takes a config, or captures what entities and devices are doing now (`capture_entities`, `capture_devices`) as the scene editor's save does. A scene that sets a lock, alarm, cover, valve or camera needs that device's tick on the key as well as `ha:config`, because turning the scene on sets it (needs `HA_ALLOW_CONFIG_WRITE`). |
 | `ha_activate_scene` | Turn on scenes, optionally over a transition (`ha:write`). Through Vome a scene that sets a sensitive device needs that device's tick too, checked by the portal against what the scene sets. |
 | `ha_import_blueprint` / `ha_delete_blueprint` | Import a blueprint from a URL (GitHub, the community forum, a raw YAML link) and save it; the reply names the source. Installing someone else's YAML, so it needs `ha:config` (`HA_ALLOW_CONFIG_WRITE`). Delete is refused by Home Assistant while something uses it. |
@@ -166,7 +166,7 @@ settings gives an AI app on Home Assistant's own server those tools too.
 |------|----------------|
 | `ha_list_dashboards` | List dashboards (`url_path`, title, mode, sidebar). |
 | `ha_get_dashboard` | Read one dashboard's full config (views, cards, …). |
-| `ha_save_dashboard` | Save/replace a dashboard config (needs `HA_ALLOW_CONFIG_WRITE`). |
+| `ha_save_dashboard` | Save/replace a dashboard config (needs `HA_ALLOW_CONFIG_WRITE`). The reply warns about entities that do not exist and templates in cards that do not render them; `check_only` checks without saving. |
 | `ha_create_dashboard` | Register a new storage-mode dashboard (needs `HA_ALLOW_CONFIG_WRITE`). |
 | `ha_update_dashboard` | Change a dashboard's title, icon, sidebar or admin setting, keeping its cards (needs `HA_ALLOW_CONFIG_WRITE`). |
 | `ha_delete_dashboard` | Delete a dashboard by id, cards and all (needs `HA_ALLOW_CONFIG_WRITE`). |
@@ -427,6 +427,82 @@ Needs a Supervised/HAOS target (e.g. a VomeHome sandbox from `vomehome_create_in
 
 Typical developer flow: `vomehome_create_instance` → wait until running → `ha_addon_install_vome` → restart Core → add the Vome integration.
 
+### Guides
+
+| Tool | Description |
+| --- | --- |
+| `ha_get_guide` | The guides in [Guidance](#guidance): no arguments lists them, `name` reads one, `file` reads one of its files, cut to a section with `#anchor`. Read-only, reads no home, and works in a session that has none yet. |
+
+---
+
+## Guidance
+
+An agent builds better automations when it has read how first. This server
+carries guides and hands them out four ways, so every kind of client gets
+them:
+
+- **`ha_get_guide`**, for clients that only call tools.
+- **MCP resources**: every file as `skill://<guide>/<file>`, plus
+  `skill://<guide>/_manifest` listing a guide's files (the URI form ha-mcp and
+  FastMCP use for skills). The MCP SDK this server is built on (1.32) has no
+  Skills extension (`skills/list`) yet, so that is not offered.
+- **MCP prompts** for the workflows: `build-automation`, `build-dashboard`,
+  `change-esphome-device`, `change-node-red-flow` and `vome-refused`, each with
+  its guides embedded.
+- **A Claude Code plugin**, [`vome-skills`](claude-plugin/vome-skills/README.md),
+  with the same text as skills.
+
+The server's instructions tell every client the guides are there.
+
+| Guide | What it covers |
+| --- | --- |
+| `home-assistant-best-practices` | Native triggers and conditions before templates, helpers before template sensors, entity ids over device ids, modes, safe renames, dashboards. [homeassistant-ai/skills](https://github.com/homeassistant-ai/skills) (MIT) at a pinned commit, unchanged, with a note on top saying how it applies through Vome: a refusal is the owner's choice and never worked around, and which tool does each raw API call it names. |
+| `vome-access` | What each refusal means and which tick on the key at vome.io allows it, which home a reply came from, and why an agent must not go round a refusal (not even with an automation). |
+| `vome-safe-changes` | Read first, check the configuration, change one thing, read the warnings, prove it worked with traces and history, and how to put it back. |
+| `vome-esphome` | Edit, validate, flash and check an ESPHome device over the relay. |
+| `vome-node-red` | Change one Node-RED tab without disturbing the others. |
+
+What this adds over a generic guide: Vome's permissions are real, enforced by
+the portal per key and per home and logged, so the guide can tell an agent
+exactly which tick the owner would change, instead of leaving it to guess or
+to find another way in.
+
+### Best-practice check on saves
+
+`ha_set_automation`, `ha_set_script` and `ha_save_dashboard` check what they
+save and return any findings as `best_practice.warnings`, each with the rule,
+where in the config, what to do instead and the guide section to read
+(`ha_get_guide file=<guide>`). They never refuse a save. Pass `check_only:
+true` to get the warnings without saving; that needs no write access.
+
+Automations and scripts: templates where a native trigger or condition exists
+(number comparisons, `is_state`, `sun.sun`, time of day, weekday, state lists,
+`states.x.y.state`, time since `last_changed`), templated actions and targets,
+device triggers, the renamed trigger `behavior` values, a wait with no `mode`
+and a motion timer in `mode: single`, `"05:00"` durations (that is five hours)
+and bare numbers of a day or more, `color_temp` in mireds, variables never read
+or read before they are defined, legacy `service:` / `platform:` / singular
+keys, and entity ids that do not exist in the home. Dashboards: entity ids that
+do not exist, entities-card attribute rows without `type: attribute`,
+templates in cards that do not render them, and a dashboard with no views.
+The entity check costs one read of the home's states, and only when the config
+names entities.
+
+Several rules port the logic of homeassistant-ai/ha-mcp's
+`best_practice_checker.py` (MIT); see [NOTICE](NOTICE).
+
+### Where the guides live
+
+`guidance/` is the one source: `guidance/vome/` holds ours, and
+`guidance/homeassistant-ai/` the vendored copy with its licence and the commit
+it came from (`SOURCE.json`). `npm run guidance` builds the server's copy
+(`src/guidance/guides.generated.ts`, so the hosted deploy needs nothing beside
+`dist/`) and the plugin's skills from it; a test fails while either differs.
+Our guides can say different things depending on which tools the server has
+(`<!-- if-tool name -->`), so they never promise a tool that is not there.
+Refresh the vendored guide with `scripts/vendor-ha-skills.sh <commit sha>`,
+then read the diff before committing: it is served to agents as instructions.
+
 ---
 
 ## Install
@@ -665,6 +741,16 @@ the build it runs as it happens:
 
 ```
 /plugin install vome-esphome --marketplace Vortitron/home-assistant-mcp
+```
+
+For the guides Claude should read before it changes anything,
+[**vome-skills**](claude-plugin/vome-skills/README.md) adds them as Claude Code
+skills: Home Assistant best practices, what a Vome refusal means, safe changes,
+ESPHome and Node-RED. It adds no server, so it goes beside `vome` or
+`vome-connect`:
+
+```
+/plugin install vome-skills --marketplace Vortitron/home-assistant-mcp
 ```
 
 And for fun, [**vome-doom**](claude-plugin/vome-doom/README.md) is
@@ -1192,4 +1278,5 @@ Some logic is ported, with changes, from [homeassistant-ai/ha-mcp](https://githu
 
 ## License
 
-[MIT](./LICENSE) © Vortitron
+[MIT](./LICENSE) © Vortitron. Includes work from homeassistant-ai/skills and
+homeassistant-ai/ha-mcp, both MIT: see [NOTICE](./NOTICE).

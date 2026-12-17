@@ -30,6 +30,7 @@ import { createToolContext } from "../context.js";
 import { createVomeHomeClient, VomeHomeError } from "../vomehome/client.js";
 import { NO_HOME_YET } from "../vomehome/instances.js";
 import { registerAllTools } from "../tools/index.js";
+import { registerGuidance, serverInstructions } from "../guidance/register.js";
 import { SERVER_NAME, SERVER_VERSION, setClientMode } from "../version.js";
 import { ToolUsage, withToolUsage } from "./toolUsage.js";
 import {
@@ -533,12 +534,14 @@ export async function startMcpHttpServer(args: ServeArgs, logger: Logger): Promi
 		}
 
 		// A client shows its model the instructions when the session opens, so a
-		// session with no home says so before the first Home Assistant call fails.
+		// session with no home says so before the first Home Assistant call fails,
+		// and every session hears about the guides.
 		const server = new McpServer(
 			{ name: SERVER_NAME, version: SERVER_VERSION },
-			ctx.instances.sessionActiveId() === "" ? { instructions: NO_HOME_YET } : undefined
+			{ instructions: serverInstructions(ctx.instances.sessionActiveId() === "" ? NO_HOME_YET : undefined) }
 		);
 		registerAllTools(withToolUsage(server, usage), ctx);
+		registerGuidance(server);
 
 		const remember = (sessionId: string): void => {
 			const sessionKey = sessionKeyFor(token, sessionId);

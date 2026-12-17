@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { evaluateConfigWrite } from "../safety.js";
 import { errorResult, jsonResult, runTool, type ToolContext } from "./helpers.js";
+import { bestPracticeReply } from "../guidance/register.js";
 
 /** Send a Lovelace WebSocket command (direct WS or VomeHome broker). */
 async function lovelaceCommand<T>(
@@ -63,19 +64,26 @@ export function registerDashboardTools(server: McpServer, ctx: ToolContext): voi
 		{
 			title: "Save Lovelace dashboard config",
 			description:
-				"Save (create or replace) the Lovelace configuration for a dashboard. 'config' is the dashboard body (title, views, …). Requires HA_ALLOW_WRITE=true and HA_ALLOW_CONFIG_WRITE=true.",
+				"Save (create or replace) the Lovelace configuration for a dashboard. 'config' is the dashboard body (title, views, …). The reply carries best_practice warnings (entities that do not exist, templates in cards that do not render them, …); they never block the save, and check_only: true returns them without saving. Requires HA_ALLOW_WRITE=true and HA_ALLOW_CONFIG_WRITE=true.",
 			inputSchema: {
 				url_path: z
 					.string()
 					.describe("Dashboard url_path to save (must already exist, or create it first with ha_create_dashboard)."),
 				config: z
 					.record(z.string(), z.unknown())
-					.describe("Lovelace dashboard configuration object (title, views, cards, …).")
+					.describe("Lovelace dashboard configuration object (title, views, cards, …)."),
+				check_only: z
+					.boolean()
+					.optional()
+					.describe("Only run the best-practice check and return its warnings; save nothing (needs no write access).")
 			},
 			annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }
 		},
-		async ({ url_path, config }) =>
+		async ({ url_path, config, check_only }) =>
 			runTool(ctx.logger, "ha_save_dashboard", async () => {
+				if (check_only) {
+					return jsonResult({ saved: false, url_path, ...(await bestPracticeReply(ctx, "dashboard", config, false)) });
+				}
 				const decision = evaluateConfigWrite(ctx.instances.currentSafety());
 				if (!decision.allowed) {
 					return errorResult(decision.reason);
@@ -88,7 +96,8 @@ export function registerDashboardTools(server: McpServer, ctx: ToolContext): voi
 				return jsonResult({
 					saved: true,
 					url_path,
-					hint: `Verify with ha_get_dashboard on '${url_path}', and see how it looks with ha_dashboard_screenshot (dashboard '${url_path}').`
+					hint: `Verify with ha_get_dashboard on '${url_path}', and see how it looks with ha_dashboard_screenshot (dashboard '${url_path}').`,
+					...(await bestPracticeReply(ctx, "dashboard", config, true))
 				});
 			})
 	);

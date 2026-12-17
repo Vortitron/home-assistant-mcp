@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { evaluateConfigWrite } from "../safety.js";
 import { errorResult, jsonResult, runTool, type ToolContext } from "./helpers.js";
+import { bestPracticeReply } from "../guidance/register.js";
 
 /**
  * Scripts, by the same config API as automations.
@@ -57,18 +58,26 @@ export function registerScriptTools(server: McpServer, ctx: ToolContext): void {
 				"Through Vome the portal checks what its sequence reaches, saving it and running it alike: a step that " +
 				"reaches a lock, alarm, cover, valve or camera (by entity, device, area, another script or a scene) needs " +
 				"that device's tick on the key as well as ha:config, and a templated action or target is refused while " +
-				"any of them is not ticked. The refusal names the key and the tick to change on vome.io. Requires " +
+				"any of them is not ticked. The refusal names the key and the tick to change on vome.io. " +
+				"The reply carries best_practice warnings with the guide section for each; they never block the save, and check_only: true returns them without saving. Requires " +
 				"HA_ALLOW_WRITE=true and HA_ALLOW_CONFIG_WRITE=true on a direct connection.",
 			inputSchema: {
 				script_id: scriptIdSchema,
 				config: z
 					.record(z.string(), z.unknown())
-					.describe("Script config object: { alias, sequence, fields, mode, ... }.")
+					.describe("Script config object: { alias, sequence, fields, mode, ... }."),
+				check_only: z
+					.boolean()
+					.optional()
+					.describe("Only run the best-practice check and return its warnings; save nothing (needs no write access).")
 			},
 			annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }
 		},
-		async ({ script_id, config }) =>
+		async ({ script_id, config, check_only }) =>
 			runTool(ctx.logger, "ha_set_script", async () => {
+				if (check_only) {
+					return jsonResult({ saved: false, script_id, ...(await bestPracticeReply(ctx, "script", config, false)) });
+				}
 				const decision = evaluateConfigWrite(ctx.instances.currentSafety());
 				if (!decision.allowed) {
 					return errorResult(`Refused: ${decision.reason}`);
@@ -82,7 +91,8 @@ export function registerScriptTools(server: McpServer, ctx: ToolContext): void {
 					saved: true,
 					script_id: id,
 					result,
-					hint: `Run it with ha_call_service script.${id}, or check it with ha_get_state script.${id}.`
+					hint: `Run it with ha_call_service script.${id}, or check it with ha_get_state script.${id}.`,
+					...(await bestPracticeReply(ctx, "script", config, true))
 				});
 			})
 	);

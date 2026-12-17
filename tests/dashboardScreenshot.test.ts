@@ -11,8 +11,7 @@ import {
 	isCameraWsType,
 	renderDashboard,
 	renderDashboardDirect,
-	type DashboardScreenshot
-} from "../src/ha/dashboardRender.js";
+	type DashboardScreenshot, isBlockedImagePath, cameraLinkedImages } from "../src/ha/dashboardRender.js";
 import { HaApiError, type HaRestClient } from "../src/ha/restClient.js";
 import { registerAllTools } from "../src/tools/index.js";
 import { createInstanceManager } from "../src/vomehome/instances.js";
@@ -153,7 +152,10 @@ describe("direct-mode renderer guards", () => {
 		expect(isCameraPath("/api//camera_proxy/camera.door")).toBe(true);
 		expect(isCameraPath("/api/camera_proxy%2Fcamera.door")).toBe(true);
 		expect(isCameraPath("/api/hls/x/master_playlist.m3u8")).toBe(true);
-		expect(isCameraPath("/api/image_proxy/image.doorbell")).toBe(true);
+		expect(isCameraPath("/api/image_proxy/image.doorbell")).toBe(false);
+		expect(isBlockedImagePath("/api/image_proxy/image.doorbell", null)).toBe(true);
+		expect(isBlockedImagePath("/api/image_proxy/image.doorbell?token=x", ["image.doorbell"])).toBe(true);
+		expect(isBlockedImagePath("/api/image_proxy/image.vacuum_map", ["image.doorbell"])).toBe(false);
 		expect(isCameraPath("/api/states")).toBe(false);
 		expect(isCameraWsType("camera/stream", true)).toBe(true);
 		expect(isCameraWsType("camera/stream", false)).toBe(false);
@@ -226,4 +228,20 @@ describe.skipIf(!chromium)("direct-mode render in a real browser", () => {
 		).rejects.toMatchObject({ code: "timeout" });
 		expect(Date.now() - started).toBeLessThan(6000);
 	}, 30000);
+});
+
+
+describe("which images are camera pictures (direct mode)", () => {
+	it("lists camera-integration, camera-device and snapshot-named images, not a vacuum map", () => {
+		expect(
+			cameraLinkedImages([
+				{ entity_id: "camera.porch", device_id: "dev-porch", platform: "onvif" },
+				{ entity_id: "image.porch_last_motion", device_id: "dev-porch", platform: "onvif" },
+				{ entity_id: "image.front_door", device_id: "dev-bell", platform: "frigate" },
+				{ entity_id: "image.hall_snapshot", device_id: null, platform: "template" },
+				{ entity_id: "image.roborock_map", device_id: "dev-vac", platform: "roborock" },
+				{ entity_id: "image.weather_radar", device_id: null, platform: "template", original_name: "Rain radar" }
+			])
+		).toEqual(["image.front_door", "image.hall_snapshot", "image.porch_last_motion"]);
+	});
 });

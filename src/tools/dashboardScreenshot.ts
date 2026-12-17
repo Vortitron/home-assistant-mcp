@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { DashboardRenderError, PRESETS, SIDE_MAX, SIDE_MIN } from "../ha/dashboardRender.js";
+import { cameraLinkedImages, DashboardRenderError, PRESETS, SIDE_MAX, SIDE_MIN } from "../ha/dashboardRender.js";
 import { errorResult, runTool, type ToolContext } from "./helpers.js";
 
 /**
@@ -22,7 +22,7 @@ export function registerDashboardScreenshotTools(server: McpServer, ctx: ToolCon
 				"A picture of one Home Assistant dashboard view, as a person would see it, returned as an image you can see. " +
 				"Use it after ha_save_dashboard to check how your cards came out, or to see a dashboard before changing it. " +
 				"Through VomeHome, Vome renders it as the home's read-only viewer (never as the owner) and needs only read access to the home; " +
-				"camera and image pictures are blank unless the API key has the Cameras tick, and the answer says which tick shows them. " +
+				"camera pictures (cameras, and images that come from one) are blank unless the API key has the Cameras tick; other images, such as a vacuum map, show. The answer says which tick shows them. " +
 				"Works through the Vome relay for hosted homes and for linked homes with a Vome address, with no port open. " +
 				"Dashboards marked 'Admin only' cannot be shot. Direct mode needs Playwright's Chromium installed next to this server.",
 			inputSchema: {
@@ -59,6 +59,15 @@ export function registerDashboardScreenshotTools(server: McpServer, ctx: ToolCon
 					...(theme ? { theme } : {}),
 					...(format ? { format } : {})
 				};
+				// Direct mode renders here, so it tells the renderer which images are
+				// camera pictures; through Vome the portal does that itself.
+				if (!ctx.config.brokered && ctx.config.safety.denyDomains.includes("camera")) {
+					try {
+						Object.assign(request, { cameraImages: cameraLinkedImages(await ctx.ws.listEntities()) });
+					} catch {
+						// Unknown: every image picture stays held back.
+					}
+				}
 				let shot;
 				try {
 					shot = await ctx.rest.dashboardScreenshot(request);

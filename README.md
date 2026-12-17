@@ -182,9 +182,11 @@ side, so nothing is installed on your machine and no port is opened at home.
 It never signs in as you: the Vome integration in your Home Assistant makes a
 read-only "Vome viewer" user and gives Vome a five-minute token for it, once
 per picture, and Vome keeps neither the token nor the picture. The renderer
-talks to nothing but your home. Camera and image pictures come out blank
-unless the API key has the **Cameras** tick, and the answer names the key and
-the tick. Every picture is in the key's audit log. It works for homes hosted
+talks to nothing but your home. Camera pictures come out blank unless the API
+key has the **Cameras** tick, and the answer names the key and the tick: the
+cameras themselves, and image entities that come from a camera (a camera
+integration, the same device as a camera, or a snapshot). Other images, such as
+a vacuum's map, still show. Every picture is in the key's audit log. It works for homes hosted
 by Vome and for linked homes with a Vome address; a dashboard marked "Admin
 only" can't be shot, because the viewer is not an admin.
 In direct mode the picture is taken on your machine with your own token, if

@@ -30,6 +30,44 @@ export interface DashboardScreenshotRequest {
 	height?: number;
 	theme?: ScreenshotTheme;
 	format?: ScreenshotFormat;
+	/**
+	 * Direct mode only, filled in by the tool: the image entities that are
+	 * camera pictures (cameraLinkedImages). Missing or null: every image
+	 * picture is held back while cameras are.
+	 */
+	cameraImages?: string[] | null;
+}
+
+// The same rule as the portal's dashboard_screenshot.camera_linked_images:
+// an image entity is a camera picture when it comes from a camera
+// integration, sits on the same device as a camera, or is named like a
+// snapshot. Others (a vacuum's map, a rain radar) are not.
+const CAMERA_IMAGE_PLATFORMS = new Set([
+	"abode", "amcrest", "arlo", "axis", "blink", "doorbird", "eufy_security", "eufylife_ble",
+	"ezviz", "foscam", "frigate", "hikvision", "hikvisioncam", "ring", "nest", "onvif",
+	"reolink", "synology_dsm", "tapo_control", "unifiprotect", "uvc", "yolink", "xiaomi_home",
+	"dahua", "imou_life", "motioneye", "camera", "generic", "mjpeg", "ffmpeg", "go2rtc"
+]);
+const SNAPSHOT_WORDS = ["camera", "snapshot", "doorbell", "motion", "person", "face", "plate", "cam_", "_cam"];
+
+export function cameraLinkedImages(
+	rows: ReadonlyArray<{ entity_id: string; device_id?: string | null; platform?: string; name?: string | null; original_name?: string | null }>
+): string[] {
+	const cameraDevices = new Set(
+		rows.filter((r) => r.entity_id.startsWith("camera.") && r.device_id).map((r) => r.device_id as string)
+	);
+	return rows
+		.filter((r) => r.entity_id.startsWith("image."))
+		.filter((r) => {
+			const named = [r.entity_id, r.original_name ?? "", r.name ?? ""].join(" ").toLowerCase();
+			return (
+				CAMERA_IMAGE_PLATFORMS.has(r.platform ?? "") ||
+				(r.device_id ? cameraDevices.has(r.device_id) : false) ||
+				SNAPSHOT_WORDS.some((word) => named.includes(word))
+			);
+		})
+		.map((r) => r.entity_id)
+		.sort();
 }
 
 export interface DashboardScreenshot {
@@ -64,7 +102,6 @@ const MAX_REDIRECTS = 5;
 const CAMERA_PATH_PREFIXES = [
 	"/api/camera_proxy/",
 	"/api/camera_proxy_stream/",
-	"/api/image_proxy/",
 	"/api/image_proxy_stream/",
 	"/api/hls/",
 	"/api/webrtc/",
@@ -98,6 +135,21 @@ function normalisePath(pathname: string): string {
 export function isCameraPath(pathname: string): boolean {
 	const path = normalisePath(pathname);
 	return CAMERA_PATH_PREFIXES.some((prefix) => path.startsWith(prefix) || path === prefix.slice(0, -1));
+}
+
+const IMAGE_PROXY_PREFIX = "/api/image_proxy/";
+
+/** An image entity's picture: held back when it is a camera picture, or when nobody could say (null). */
+export function isBlockedImagePath(pathname: string, blockedImages: readonly string[] | null | undefined): boolean {
+	const path = normalisePath(pathname);
+	if (!(path.startsWith(IMAGE_PROXY_PREFIX) || path === IMAGE_PROXY_PREFIX.slice(0, -1))) {
+		return false;
+	}
+	if (!Array.isArray(blockedImages)) {
+		return true;
+	}
+	const entity = path.slice(IMAGE_PROXY_PREFIX.length).split(/[/?#]/)[0];
+	return !entity || blockedImages.some((e) => e.toLowerCase() === entity);
 }
 
 function isAlwaysBlockedPath(pathname: string): boolean {
@@ -137,6 +189,8 @@ export interface RenderTarget {
 	baseUrl: string;
 	token: string;
 	blockCameras: boolean;
+	/** Image entities that are camera pictures; null or missing: all of them. */
+	blockedImages?: string[] | null;
 	timeoutMs?: number;
 	settleMs?: number;
 }
@@ -215,7 +269,8 @@ export async function renderDashboard(
 	const deadline = started + timeoutMs;
 	const stats = { blocked_camera_requests: 0, blocked_other_sites: 0 };
 	const blocked = (pathname: string) =>
-		isAlwaysBlockedPath(pathname) || (target.blockCameras && isCameraPath(pathname));
+		isAlwaysBlockedPath(pathname) ||
+		(target.blockCameras && (isCameraPath(pathname) || isBlockedImagePath(pathname, target.blockedImages)));
 
 	const browser = await chromium.launch({
 		headless: true,
@@ -411,11 +466,18 @@ export async function renderDashboardDirect(
 		throw new DashboardRenderError("unavailable", PLAYWRIGHT_MISSING);
 	}
 	const blockCameras = config.safety.denyDomains.includes("camera");
-	const shot = await renderDashboard(chromium, { baseUrl: config.haUrl, token: config.haToken, blockCameras }, request);
+	const { cameraImages, ...asked } = request;
+	const shot = await renderDashboard(
+		chromium,
+		{ baseUrl: config.haUrl, token: config.haToken, blockCameras, blockedImages: cameraImages ?? null },
+		asked
+	);
 	if (blockCameras) {
 		shot.notes.push(
-			"Camera and image pictures are blank: camera is in HA_DENY_DOMAINS (the default in direct mode). " +
-				"Take it out of HA_DENY_DOMAINS to show them."
+			(Array.isArray(cameraImages)
+				? "Camera pictures are blank (other images show)"
+				: "Camera and image pictures are blank (the entity registry could not be read to tell them apart)") +
+				": camera is in HA_DENY_DOMAINS (the default in direct mode). Take it out of HA_DENY_DOMAINS to show them."
 		);
 	}
 	if (shot.blocked_other_sites) {

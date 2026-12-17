@@ -127,6 +127,26 @@ export interface VomeHomeClient {
 	 * ``{paying: false, error}`` rather than an exception.
 	 */
 	vomesyncPass(id: string): Promise<VomeSyncPass>;
+	/**
+	 * Configuration changes keys made to this home, newest first
+	 * (``GET /api/v1/instances/<id>/ha/changes``).
+	 */
+	listChanges(id: string, filters?: ChangeFilters): Promise<Record<string, unknown>>;
+	/**
+	 * Undo one recorded change (``POST …/ha/changes/<change_id>/undo``). A
+	 * refusal (403 missing tick, 404, 409 changed since or no copy, 502 home
+	 * offline) comes back as its JSON with ``ok: false``, not as an exception:
+	 * the reason, and the versions to compare, are what the agent needs.
+	 */
+	undoChange(id: string, changeId: string, force?: boolean): Promise<Record<string, unknown>>;
+}
+
+export interface ChangeFilters {
+	/** A key id, or "mine" for the key making the call. */
+	key?: string;
+	kind?: string;
+	target?: string;
+	limit?: number;
 }
 
 export interface VomeSyncPass {
@@ -461,6 +481,35 @@ export function createVomeHomeClient(config: Config, logger: Logger): VomeHomeCl
 		return isRecord(payload) ? payload : {};
 	}
 
+	async function listChanges(id: string, filters: ChangeFilters = {}): Promise<Record<string, unknown>> {
+		const params = new URLSearchParams();
+		for (const [key, value] of Object.entries(filters)) {
+			if (value !== undefined && value !== "") params.append(key, String(value));
+		}
+		const query = params.toString();
+		const url = `${INSTANCES_PATH}/${encodeURIComponent(id)}/ha/changes${query ? `?${query}` : ""}`;
+		const payload = await request<unknown>(url);
+		return isRecord(payload) ? payload : {};
+	}
+
+	async function undoChange(id: string, changeId: string, force = false): Promise<Record<string, unknown>> {
+		const url = `${INSTANCES_PATH}/${encodeURIComponent(id)}/ha/changes/${encodeURIComponent(changeId)}/undo`;
+		try {
+			const payload = await request<unknown>(url, { method: "POST", body: force ? { force: true } : {} });
+			return { ok: true, ...(isRecord(payload) ? payload : {}) };
+		} catch (error) {
+			if (error instanceof VomeHomeError && [403, 404, 409, 502].includes(error.status)) {
+				try {
+					const parsed: unknown = JSON.parse(error.body);
+					if (isRecord(parsed) && typeof parsed.error === "string") return { ok: false, status: error.status, ...parsed };
+				} catch {
+					// not JSON: fall through to the thrown error
+				}
+			}
+			throw error;
+		}
+	}
+
 	async function vomesyncPass(id: string): Promise<VomeSyncPass> {
 		const url = `${INSTANCES_PATH}/${encodeURIComponent(id)}/vomesync-pass`;
 		try {
@@ -490,6 +539,8 @@ export function createVomeHomeClient(config: Config, logger: Logger): VomeHomeCl
 		isEnabled: () => config.vomehome.enabled,
 		chap,
 		vomesyncPass,
+		listChanges,
+		undoChange,
 		backups,
 		fileUploadLink,
 		listInstances,

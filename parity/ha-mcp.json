@@ -1119,9 +1119,11 @@
 			"ours": [
 				"vomehome_list_backups",
 				"vomehome_backup_download_link",
-				"ha_supervisor_api"
+				"ha_supervisor_api",
+				"vome_list_changes",
+				"vome_undo_change"
 			],
-			"note": "HA backups via the Supervisor API only; no automatic snapshot of what the agent edits, so no undo of an agent's change",
+			"note": "HA backups via the Supervisor API. Edits: Vome's broker keeps the old version of every config change any key makes (automations, scripts, scenes, dashboards, helpers, registries, energy, files) in the home, lists it and undoes it (vome_list_changes, vome_undo_change, and on vome.io); a changed-since check shows both versions. No diff/export/import of snapshots, no backup settings",
 			"params": {
 				"scope": [
 					"edits",

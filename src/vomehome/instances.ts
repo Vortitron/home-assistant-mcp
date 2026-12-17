@@ -199,7 +199,9 @@ export function createInstanceManager(
 			allowWrite: a.write,
 			allowConfigWrite: a.config,
 			denyDomains: config.safety.denyDomains,
-			allowDomains: config.safety.allowDomains
+			allowDomains: config.safety.allowDomains,
+			// Account-wide like the key's tick, not per instance.
+			allowRadio: config.safety.allowRadio === true
 		};
 	}
 

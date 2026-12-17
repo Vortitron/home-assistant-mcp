@@ -289,6 +289,36 @@ be revoked early at any time.
 | `ha_config_entry_options` | Read or set an integration's options — including ESPHome's `allow_service_calls`. |
 | `ha_integration_setup_vome` | Add the Vome (`vomesync`) config entry with default settings, idempotently. |
 
+### Radios: Zigbee, Z-Wave, Matter and Thread
+
+Reading the networks needs only read access. Changing one is more than
+ordinary configuration: pairing lets any nearby device join the home, removing
+a node or resetting a controller can break a house, and a network backup holds
+the network key. So through Vome every change needs the API key's own tick,
+**"Change Zigbee, Z-Wave, Matter and Thread networks"** (`ha:radio`), as well
+as `ha:config` on that home. The home's owner turns it on per key at vome.io
+(Account → API tokens); it is off by default, MCP browser sign-in never grants
+it, and nor does creating a sandbox. The portal enforces it on its own, for
+these tools, for any raw WebSocket command and for the services that do the
+same thing (`zha.permit`, `zwave_js.set_config_parameter`, …), and a refusal
+names the tick, so the agent can tell the owner exactly what to change. Every
+call, allowed or refused, is in the home's audit log. It works through the
+relay with no port open on the home. In direct mode `HA_ALLOW_RADIO=true`
+(off by default, on top of `HA_ALLOW_CONFIG_WRITE`) stands in for the tick.
+
+| Tool | Description |
+| --- | --- |
+| `ha_radio_status` | One read of every radio: Zigbee (ZHA) device count, offline devices, weak links (LQI) and the coordinator's model and firmware; each Z-Wave JS controller's server and driver versions, firmware, region, inclusion state and dead / asleep / not-ready nodes; Matter nodes and offline nodes by network; Thread datasets (without keys) and border routers; and repairs raised for them. Says when the home uses Zigbee2MQTT instead. Compact: up to 20 problem devices are named. Read-only. |
+| `ha_radio_devices` | Every device on one radio (`zigbee`, `zwave`, `matter`) with its health: LQI/RSSI and last seen, Z-Wave node status and security class, Matter availability and network. `problems_only`; paged. Read-only. |
+| `ha_radio_pair` | Pair a device. Zigbee: opens the network for 60 s by default (at most 254) and it closes on its own; through one router, or with an install code. Z-Wave: inclusion of one device; with its QR text, SmartStart provisioning or S2 with no prompts; otherwise answer the S2 prompts with `grant` and `enter_pin`. Matter: commissions with the setup code. `action: "stop"` closes pairing (needs no tick). Needs the radio tick. |
+| `ha_radio_remove` | Take a device off its network. Without `confirm: true` it only says what would be removed and how. Zigbee leaves the network; a dead Z-Wave node is removed outright, a working one by exclusion; a Matter node leaves the fabric. Refuses the coordinator/controller. Needs the radio tick. |
+| `ha_zwave_config_parameters` | A Z-Wave device's configuration parameters: `list` the cache (label, value, range, states, writeable), `read` one from the device, `set` one (checked against the cached range first; `queued` means the device is asleep). Setting needs the radio tick. |
+| `ha_matter_reinterview` | Ask a Matter device to describe itself again. Needs only `ha:config`. |
+
+Not covered yet: Zigbee groups and bindings, raw cluster commands, network
+backup and restore, channel changes, Z-Wave route rebuilds and firmware, and
+Thread dataset changes.
+
 ### Supervisor / Vome add-on (HAOS / Supervised)
 
 | Tool | Description |
@@ -489,6 +519,7 @@ config.
 | `HA_DENY_DOMAINS` | `lock,alarm_control_panel,cover,valve,camera` (direct) / empty (brokered) | Domains that can never be written. In brokered mode the API key's *Sensitive devices* setting decides, server-side; set this only to add a local restriction. |
 | `HA_ALLOW_DOMAINS` | _(any)_ | If set, only these domains may be written. |
 | `HA_ALLOW_CONFIG_WRITE` | off (direct) / permissive (brokered) | Local guard for editing automation config. Same semantics as `HA_ALLOW_WRITE`. |
+| `HA_ALLOW_RADIO` | off (direct) / permissive (brokered) | Local guard for changing Zigbee, Z-Wave, Matter and Thread networks (pairing, removing devices, Z-Wave parameters). Needs `HA_ALLOW_CONFIG_WRITE` too. In brokered mode the API key's "Change Zigbee, Z-Wave, Matter and Thread networks" tick decides, server-side; `false` only adds a local block. |
 | `NODERED_URL` | _(disabled)_ | Node-RED editor/admin base URL, e.g. `http://homeassistant.local:1880`. Enables the `nodered_*` tools. |
 | `NODERED_TOKEN` | — | Bearer token if Node-RED `adminAuth` is enabled. |
 | `NODERED_USERNAME` / `NODERED_PASSWORD` | — | Credentials exchanged for a token via `/auth/token`, if you prefer not to mint one by hand. |
@@ -810,7 +841,12 @@ Designed to be safe to point at a real home:
    (e.g. `light.turn_on`) instead.
 5. **Separate config-write scope.** Editing automation YAML needs its own
    `ha:config` scope (brokered) or `HA_ALLOW_CONFIG_WRITE=true` (direct).
-6. **VomeHome guards.** Rebooting or creating an instance is gated by the matching
+6. **Radio networks have their own switch.** Pairing, removing and
+   configuring Zigbee, Z-Wave, Matter and Thread devices needs the API key's
+   "Change Zigbee, Z-Wave, Matter and Thread networks" tick (brokered) or
+   `HA_ALLOW_RADIO=true` (direct), on top of config writes. See
+   [Radios](#radios-zigbee-z-wave-matter-and-thread).
+7. **VomeHome guards.** Rebooting or creating an instance is gated by the matching
    scope on your API key (server-enforced); the optional `VOMEHOME_ALLOW_CREATE`
    client flag can add a local block. The VomeHome token is scoped server-side to
    your own account.

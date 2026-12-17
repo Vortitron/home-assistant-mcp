@@ -15,6 +15,15 @@ export interface SafetyConfig {
 	denyDomains: readonly string[];
 	/** When non-empty, only these domains may be written. */
 	allowDomains: readonly string[];
+	/**
+	 * Allow changing Zigbee, Z-Wave, Matter and Thread networks: pairing and
+	 * removing devices, Z-Wave configuration parameters, network backups.
+	 * HA_ALLOW_RADIO, off by default in direct mode. Through Vome it defaults
+	 * on and the API key's own "Change Zigbee, Z-Wave, Matter and Thread
+	 * networks" tick decides; false here is then an extra local block.
+	 * Optional so a hand-built policy without it is refused, not allowed.
+	 */
+	allowRadio?: boolean;
 }
 
 export interface EsphomeConfig {
@@ -346,6 +355,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 	// so writes stay off unless explicitly enabled.
 	const allowWrite = parseBoolean(env.HA_ALLOW_WRITE, brokered);
 	const allowConfigWrite = parseBoolean(env.HA_ALLOW_CONFIG_WRITE, brokered);
+	const allowRadio = parseBoolean(env.HA_ALLOW_RADIO, brokered);
 	const instances = buildInstanceRegistry(
 		parsedInstances,
 		vomehomeInstanceId,
@@ -365,7 +375,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 			allowWrite,
 			allowConfigWrite,
 			denyDomains: parseDomainList(env.HA_DENY_DOMAINS, brokered ? "" : DEFAULT_DENY_DOMAINS),
-			allowDomains: parseDomainList(env.HA_ALLOW_DOMAINS, "")
+			allowDomains: parseDomainList(env.HA_ALLOW_DOMAINS, ""),
+			allowRadio
 		},
 		// One route to ESPHome: the VomeHome relay. There is nothing to configure
 		// and nothing to enable separately — if HA is brokered, ESPHome is too.

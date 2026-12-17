@@ -74,3 +74,32 @@ export function evaluateDiagnosticWrite(safety: SafetyConfig): WriteDecision {
 	}
 	return { allowed: true, reason: OK };
 }
+
+const RADIO_OFF =
+	"Changing Zigbee, Z-Wave, Matter and Thread networks is off. Set HA_ALLOW_RADIO=true to allow pairing, " +
+	"removing devices and changing their settings (through Vome, the API key's own " +
+	'"Change Zigbee, Z-Wave, Matter and Thread networks" tick decides instead).';
+
+/**
+ * Changing a Zigbee, Z-Wave, Matter or Thread network: pairing, removing a
+ * node, setting Z-Wave configuration parameters, reading a network key.
+ * Needs config writes and HA_ALLOW_RADIO. Through Vome the API key's own
+ * tick is the real boundary and the portal refuses without it; this is the
+ * same shape locally, and the only guard in direct mode.
+ */
+export function evaluateRadioWrite(safety: SafetyConfig): WriteDecision {
+	const config = evaluateConfigWrite(safety);
+	if (!config.allowed) {
+		return config;
+	}
+	return safety.allowRadio === true ? { allowed: true, reason: OK } : { allowed: false, reason: RADIO_OFF };
+}
+
+/**
+ * A service that changes a radio network (`zha.permit`, `zwave_js.set_config_parameter`, …;
+ * see radioPolicy.RADIO_SERVICES). Service calls need writes, which the caller
+ * has already checked; this adds HA_ALLOW_RADIO, as the portal adds ha:radio.
+ */
+export function evaluateRadioService(safety: SafetyConfig): WriteDecision {
+	return safety.allowRadio === true ? { allowed: true, reason: OK } : { allowed: false, reason: RADIO_OFF };
+}

@@ -12,6 +12,11 @@ import type {
 import type { HaWsClient } from "./wsClient.js";
 import { PROBE_TIMEOUT_MS, explainRestart } from "./restart.js";
 import { parseWav, speechContentHeader } from "./wav.js";
+import {
+	renderDashboardDirect,
+	type DashboardScreenshot,
+	type DashboardScreenshotRequest
+} from "./dashboardRender.js";
 
 /**
  * Thrown for any non-2xx Home Assistant REST response. Carries the HTTP status
@@ -249,6 +254,12 @@ export interface HaRestClient {
 	 * the WAV to the portal, which does the same over the home's Vome link.
 	 */
 	speechToText(entityId: string, wavBase64: string, language: string): Promise<SpeechToTextResult>;
+	/**
+	 * A picture of one dashboard view. Brokered: Vome renders it as the
+	 * home's read-only viewer. Direct: rendered here with the user's own
+	 * token, when Playwright is installed (ha/dashboardRender.ts).
+	 */
+	dashboardScreenshot(request: DashboardScreenshotRequest): Promise<DashboardScreenshot>;
 }
 
 function buildQuery(query: HaRequestOptions["query"]): string {
@@ -460,6 +471,7 @@ export function createHaRestClient(
 	return {
 		request,
 		speechToText,
+		dashboardScreenshot: (screenshot) => renderDashboardDirect(config, screenshot),
 		ping: () => request<HaApiStatus>("/api/"),
 		getConfig: () => request<HaConfig>("/api/config"),
 		getStates: () => request<HaState[]>("/api/states"),

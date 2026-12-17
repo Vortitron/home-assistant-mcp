@@ -88,7 +88,7 @@ export function registerDashboardTools(server: McpServer, ctx: ToolContext): voi
 				return jsonResult({
 					saved: true,
 					url_path,
-					hint: `Verify with ha_get_dashboard on '${url_path}'.`
+					hint: `Verify with ha_get_dashboard on '${url_path}', and see how it looks with ha_dashboard_screenshot (dashboard '${url_path}').`
 				});
 			})
 	);

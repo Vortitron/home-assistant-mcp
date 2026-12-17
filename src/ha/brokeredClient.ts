@@ -25,7 +25,14 @@ import type {
 	HaState,
 	HaTarget
 } from "./types.js";
+import type { DashboardScreenshot } from "./dashboardRender.js";
 import { userAgent } from "../version.js";
+
+/**
+ * The portal gets a viewer token from the home (up to 20 s) and gives the
+ * renderer 25 s plus a little; Vome's own edge allows a request 60.
+ */
+const SCREENSHOT_TIMEOUT_MS = 58_000;
 import { rateLimitedMessage } from "../rateLimit.js";
 
 /**
@@ -231,6 +238,12 @@ export function createBrokeredHaRestClient(
 				method: "POST",
 				body: { audio_base64: wavBase64, language },
 				timeoutMs: STT_TIMEOUT_MS
+			}),
+		dashboardScreenshot: (screenshot) =>
+			broker<DashboardScreenshot>("/dashboard/screenshot", {
+				method: "POST",
+				body: screenshot,
+				timeoutMs: SCREENSHOT_TIMEOUT_MS
 			}),
 		getErrorLog: () => broker<string>("/error_log", { expect: "text" }),
 		startStateWatch: (entityIds, jobId) =>

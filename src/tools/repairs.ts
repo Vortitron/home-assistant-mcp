@@ -95,6 +95,73 @@ export function translationOwners(issues: RepairIssue[]): string[] {
 	return [...new Set(issues.flatMap((issue) => [issue.domain, issue.issue_domain]).filter((o): o is string => Boolean(o)))];
 }
 
+
+const VOME_ONLY =
+	"This needs a home connected through Vome: deciding which statistics have no entity, and leaving " +
+	"alone the ones the energy dashboard uses, is done there. On a direct connection use the " +
+	"Statistics page in Developer tools.";
+
+interface FixFlowStep {
+	flow_id?: string;
+	type?: string;
+	menu_options?: string[] | Record<string, string>;
+	data_schema?: unknown[];
+	reason?: string;
+}
+
+/**
+ * The fix flow over Home Assistant's own REST API, for a direct connection:
+ * start it, answer a menu or a bare confirmation, report how it ended. A
+ * flow that wants a form filled in is closed again and left for a person.
+ */
+async function fixRepairDirect(ctx: ToolContext, domain: string, issueId: string, option?: string) {
+	const listed = await ctx.rest.sendWsCommand<{ issues?: RepairIssue[] }>({ type: "repairs/list_issues" });
+	const issue = (listed?.issues ?? []).find((i) => i.domain === domain && i.issue_id === issueId);
+	if (!issue) {
+		throw new Error(`No repair ${domain}/${issueId}. ha_list_repairs lists them.`);
+	}
+	if (!issue.is_fixable) {
+		throw new Error("That repair has no fix Home Assistant can run; put it right where it is set.");
+	}
+	const base = "/api/repairs/issues/fix";
+	const started = await ctx.rest.request<FixFlowStep>(base, {
+		method: "POST",
+		body: { handler: domain, issue_id: issueId }
+	});
+	const flowId = started?.flow_id;
+	if (!flowId || !/^[A-Za-z0-9_-]{1,128}$/.test(flowId)) {
+		throw new Error("Home Assistant would not start the fix.");
+	}
+	const abandon = () => ctx.rest.request(`${base}/${flowId}`, { method: "DELETE" }).catch(() => undefined);
+	let body: Record<string, unknown>;
+	if (started.type === "menu") {
+		const offered = Array.isArray(started.menu_options)
+			? started.menu_options
+			: Object.keys(started.menu_options ?? {});
+		if (!option || !offered.includes(option)) {
+			await abandon();
+			throw new Error(`The fix does not offer ${JSON.stringify(option ?? "")}. It offers: ${offered.join(", ")}.`);
+		}
+		body = { next_step_id: option };
+	} else if (started.type === "form" && !(started.data_schema ?? []).length) {
+		body = {};
+	} else {
+		await abandon();
+		throw new Error("The fix asks for more than a choice. Finish it in Settings → Repairs.");
+	}
+	const finished = await ctx.rest.request<FixFlowStep>(`${base}/${flowId}`, { method: "POST", body });
+	if (finished?.type === "create_entry") {
+		return { domain, issue_id: issueId, outcome: "fixed", option: option ?? null };
+	}
+	if (finished?.type === "abort") {
+		return { domain, issue_id: issueId, outcome: "aborted", reason: finished.reason ?? null };
+	}
+	if (finished?.flow_id) {
+		await ctx.rest.request(`${base}/${finished.flow_id}`, { method: "DELETE" }).catch(() => undefined);
+	}
+	throw new Error("The fix wants another step this cannot answer. Finish it in Settings → Repairs.");
+}
+
 export function registerRepairTools(server: McpServer, ctx: ToolContext): void {
 	server.registerTool(
 		"ha_list_repairs",
@@ -203,6 +270,110 @@ export function registerRepairTools(server: McpServer, ctx: ToolContext): void {
 				const wanted = ignore ?? true;
 				await ctx.rest.sendWsCommand({ type: "repairs/ignore_issue", domain, issue_id, ignore: wanted });
 				return jsonResult({ domain, issue_id, ignored: wanted, was_ignored: found.ignored ?? false });
+			})
+	);
+
+	server.registerTool(
+		"ha_fix_repair",
+		{
+			title: "Run a repair's own fix",
+			description:
+				"Run one option of a fixable repair's fix (Settings → Repairs → the repair → the choice), " +
+				"start to finish. ha_list_repairs shows which repairs are fixable and their fix_options " +
+				"(for example remove, ignore, manage); a repair that only asks for confirmation needs no " +
+				"option. Some options delete things — an empty area, an unused label, an unused custom " +
+				"integration — so say what goes and confirm with the user first. A fix that wants a form " +
+				"filled in is left for a person. Not for clearing statistics in bulk: through Vome that is " +
+				"refused, use ha_review_statistics and ha_clear_statistics. Requires config-write (ha:config).",
+			inputSchema: {
+				domain: z.string().describe("The issue's domain, from ha_list_repairs."),
+				issue_id: z.string().describe("The issue's issue_id, from ha_list_repairs."),
+				option: z.string().optional().describe("Which fix option to run, one of the repair's fix_options.")
+			},
+			annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true }
+		},
+		async ({ domain, issue_id, option }) =>
+			runTool(ctx.logger, "ha_fix_repair", async () => {
+				const decision = evaluateConfigWrite(ctx.instances.currentSafety());
+				if (!decision.allowed) {
+					return errorResult(`Refused: ${decision.reason}`);
+				}
+				if (ctx.rest.runOperation) {
+					return jsonResult(
+						await ctx.rest.runOperation("fix_repair", { domain, issue_id, ...(option ? { option } : {}) })
+					);
+				}
+				return jsonResult(await fixRepairDirect(ctx, domain, issue_id, option));
+			})
+	);
+
+	server.registerTool(
+		"ha_review_statistics",
+		{
+			title: "Review statistics that have no entity",
+			description:
+				"For long-term statistics whose entity is gone (Spook's 'orphaned statistics', or the " +
+				"Statistics page's 'no longer provided'): list what each still holds — its unit and which " +
+				"months of history — in groups: used by the energy dashboard, running totals such as meter " +
+				"readings, measurements, and short-lived ones with under two months of data. No readings " +
+				"are returned, only how much history there is. Read this before ha_clear_statistics, and " +
+				"ask the user about running totals: they can be the only copy of years of energy history. " +
+				"Needs a home connected through Vome.",
+			inputSchema: {},
+			annotations: { readOnlyHint: true, openWorldHint: true }
+		},
+		async () =>
+			runTool(ctx.logger, "ha_review_statistics", async () => {
+				if (!ctx.rest.runOperation) {
+					return errorResult(VOME_ONLY);
+				}
+				return jsonResult(await ctx.rest.runOperation("review_statistics"));
+			})
+	);
+
+	server.registerTool(
+		"ha_clear_statistics",
+		{
+			title: "Clear chosen statistics that have no entity",
+			description:
+				"Delete the long-term history of chosen statistics that have no entity. This cannot be " +
+				"undone without a backup, so confirm with the user first and say what goes. Choose either " +
+				"statistic_ids (up to 40) or a group from ha_review_statistics (totals, measurements, " +
+				"short_lived), optionally only the ids matching some text, and minus any to keep. Whatever " +
+				"is asked, anything that has an entity again or that the energy dashboard uses is left " +
+				"alone, and the reply says what was cleared and what was left. Needs a home connected " +
+				"through Vome, and config-write (ha:config).",
+			inputSchema: {
+				statistic_ids: z.array(z.string()).max(40).optional().describe("The statistics to clear, by id."),
+				group: z
+					.enum(["totals", "measurements", "short_lived"])
+					.optional()
+					.describe("Clear a whole group from ha_review_statistics instead of naming ids."),
+				matching: z
+					.array(z.string())
+					.optional()
+					.describe("With group: only ids containing one of these, e.g. ['192_168_1_160']."),
+				keep: z.array(z.string()).optional().describe("Ids to leave alone.")
+			},
+			annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true }
+		},
+		async ({ statistic_ids, group, matching, keep }) =>
+			runTool(ctx.logger, "ha_clear_statistics", async () => {
+				const decision = evaluateConfigWrite(ctx.instances.currentSafety());
+				if (!decision.allowed) {
+					return errorResult(`Refused: ${decision.reason}`);
+				}
+				if (!ctx.rest.runOperation) {
+					return errorResult(VOME_ONLY);
+				}
+				return jsonResult(
+					await ctx.rest.runOperation("clear_statistics", {
+						...(statistic_ids?.length ? { statistic_ids } : {}),
+						...(group ? { group } : {}),
+						...(matching?.length ? { matching } : {}),
+						...(keep?.length ? { keep } : {})
+					})
+				);
 			})
 	);
 }

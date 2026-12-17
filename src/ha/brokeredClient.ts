@@ -291,6 +291,8 @@ export function createBrokeredHaRestClient(
 			return broker<{ result: string }>(scriptConfigPath(scriptId), { method: "POST", body: scriptConfig });
 		},
 		deleteScriptConfig: (scriptId) => broker<{ result: string }>(scriptConfigPath(scriptId), { method: "DELETE" }),
+		runOperation: <T = unknown>(key: string, params: Record<string, unknown> = {}) =>
+			broker<T>(`/operations/${encodeURIComponent(key)}`, { method: "POST", body: params }),
 		sendWsCommand: <T = unknown>(command: Record<string, unknown>) => {
 			if (!isPlainObject(command) || typeof command.type !== "string") {
 				return Promise.reject(

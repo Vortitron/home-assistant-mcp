@@ -233,6 +233,13 @@ export interface HaRestClient {
 	/** Run one Home Assistant WebSocket command (brokered: allowlisted Lovelace subset). */
 	sendWsCommand<T = unknown>(command: Record<string, unknown>): Promise<T>;
 	/**
+	 * Run one of Vome's guarded operations on the home (`/ha/operations/<key>`):
+	 * the ones that are more than a single request, such as running a repair's
+	 * fix or clearing statistics nothing owns. Brokered only; a direct client
+	 * has no such thing, and a tool that needs one says so.
+	 */
+	runOperation?<T = unknown>(key: string, params?: Record<string, unknown>): Promise<T>;
+	/**
 	 * A 16-bit PCM WAV (base64) through a speech-to-text engine (`stt.*`).
 	 * Direct: the bare PCM to /api/stt/<entity> with X-Speech-Content. Brokered:
 	 * the WAV to the portal, which does the same over the home's Vome link.

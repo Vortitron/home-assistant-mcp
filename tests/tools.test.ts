@@ -4760,3 +4760,100 @@ describe("repairs", () => {
 		expect(body.ignored).toBe(true);
 	});
 });
+
+describe("repairs: running a fix, and statistics nothing owns", () => {
+	const WRITE = { HA_ALLOW_WRITE: "true", HA_ALLOW_CONFIG_WRITE: "true" };
+	const AREA = { domain: "spook", issue_id: "empty_areas_spooky_toilet" };
+	const issues = [
+		{ ...AREA, translation_key: "empty_areas", is_fixable: true },
+		{ domain: "backup", issue_id: "automatic_backup_failed", is_fixable: false }
+	];
+
+	function directRest(start: Record<string, unknown>, finish: Record<string, unknown> = { type: "create_entry" }) {
+		const request = vi.fn(async (path: string, options?: { method?: string }) => {
+			if (options?.method === "DELETE") return null;
+			return path === "/api/repairs/issues/fix" ? start : finish;
+		});
+		const sendWsCommand = vi.fn(async () => ({ issues }));
+		return { request, sendWsCommand };
+	}
+
+	it("refuses all three without config-write where they change things, before reaching the network", async () => {
+		const runOperation = vi.fn();
+		const server = buildHarness({ env: { HA_ALLOW_WRITE: "true" }, rest: { runOperation } as never });
+		expect((await server.call("ha_fix_repair", { ...AREA, option: "remove" })).isError).toBe(true);
+		expect((await server.call("ha_clear_statistics", { group: "short_lived" })).isError).toBe(true);
+		expect(runOperation).not.toHaveBeenCalled();
+	});
+
+	it("through Vome, hands the fix to the guarded operation", async () => {
+		const runOperation = vi.fn(async () => ({ summary: "Done", outcome: "fixed" }));
+		const server = buildHarness({ env: WRITE, rest: { runOperation } as never });
+		const body = jsonOf(await server.call("ha_fix_repair", { ...AREA, option: "remove" }));
+		expect(body.outcome).toBe("fixed");
+		expect(runOperation).toHaveBeenCalledWith("fix_repair", { ...AREA, option: "remove" });
+	});
+
+	it("on a direct connection, starts the flow, chooses the option and reports the end", async () => {
+		const rest = directRest({ flow_id: "flow1", type: "menu", menu_options: ["remove", "ignore", "manage"] });
+		const server = buildHarness({ env: WRITE, rest: rest as never });
+		const body = jsonOf(await server.call("ha_fix_repair", { ...AREA, option: "remove" }));
+		expect(body).toEqual({ ...AREA, outcome: "fixed", option: "remove" });
+		expect(rest.request.mock.calls).toEqual([
+			["/api/repairs/issues/fix", { method: "POST", body: { handler: "spook", issue_id: AREA.issue_id } }],
+			["/api/repairs/issues/fix/flow1", { method: "POST", body: { next_step_id: "remove" } }]
+		]);
+	});
+
+	it("closes the flow and changes nothing when the option is not one it offers", async () => {
+		const rest = directRest({ flow_id: "flow1", type: "menu", menu_options: ["remove", "ignore"] });
+		const server = buildHarness({ env: WRITE, rest: rest as never });
+		const result = await server.call("ha_fix_repair", { ...AREA, option: "everything" });
+		expect(result.isError).toBe(true);
+		expect(rest.request.mock.calls.map((call) => call[1]?.method)).toEqual(["POST", "DELETE"]);
+	});
+
+	it("leaves a fix that wants a form filled in to a person", async () => {
+		const rest = directRest({ flow_id: "flow1", type: "form", data_schema: [{ name: "entity" }] });
+		const server = buildHarness({ env: WRITE, rest: rest as never });
+		expect((await server.call("ha_fix_repair", { ...AREA, option: "remove" })).isError).toBe(true);
+		expect(rest.request.mock.calls.at(-1)?.[1]?.method).toBe("DELETE");
+	});
+
+	it("confirms a bare confirmation, and says why a fix stopped", async () => {
+		const rest = directRest({ flow_id: "f2", type: "form", data_schema: [] }, { type: "abort", reason: "changed" });
+		const server = buildHarness({ env: WRITE, rest: rest as never });
+		const body = jsonOf(await server.call("ha_fix_repair", AREA));
+		expect(body).toEqual({ ...AREA, outcome: "aborted", reason: "changed" });
+		expect(rest.request.mock.calls[1]).toEqual(["/api/repairs/issues/fix/f2", { method: "POST", body: {} }]);
+	});
+
+	it("starts nothing for a repair that is gone or has no fix", async () => {
+		const rest = directRest({ flow_id: "flow1", type: "menu", menu_options: ["remove"] });
+		const server = buildHarness({ env: WRITE, rest: rest as never });
+		expect((await server.call("ha_fix_repair", { domain: "spook", issue_id: "nope", option: "remove" })).isError).toBe(true);
+		expect((await server.call("ha_fix_repair", { domain: "backup", issue_id: "automatic_backup_failed" })).isError).toBe(true);
+		expect(rest.request).not.toHaveBeenCalled();
+	});
+
+	it("reviews and clears statistics through Vome's guarded operations only", async () => {
+		const runOperation = vi.fn(async (key: string) =>
+			key === "review_statistics" ? { summary: "5 statistics", count: 5 } : { cleared: ["sensor.a"], left: [] }
+		);
+		const server = buildHarness({ env: WRITE, rest: { runOperation } as never });
+		expect(jsonOf(await server.call("ha_review_statistics")).count).toBe(5);
+		await server.call("ha_clear_statistics", { group: "short_lived", matching: ["phone"], keep: ["sensor.b"] });
+		expect(runOperation).toHaveBeenLastCalledWith("clear_statistics", {
+			group: "short_lived",
+			matching: ["phone"],
+			keep: ["sensor.b"]
+		});
+
+		// A direct connection has no such operation, and must not improvise one.
+		const sendWsCommand = vi.fn();
+		const direct = buildHarness({ env: WRITE, rest: { sendWsCommand } as never });
+		expect((await direct.call("ha_review_statistics")).isError).toBe(true);
+		expect((await direct.call("ha_clear_statistics", { statistic_ids: ["sensor.a"] })).isError).toBe(true);
+		expect(sendWsCommand).not.toHaveBeenCalled();
+	});
+});

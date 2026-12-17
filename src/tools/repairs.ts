@@ -39,17 +39,60 @@ function fill(text: string | undefined, placeholders: Record<string, string> | n
 	);
 }
 
-/** The title and description an issue shows in the UI, from the translations of the integration that owns the key. */
+/**
+ * The title and description an issue shows in the UI.
+ *
+ * The words belong to the integration that *raised* the issue (`domain`), not
+ * the one it is about (`issue_domain`): Spook raises "automation uses things
+ * that are gone" with issue_domain "automation", and Home Assistant itself
+ * raises deprecated-YAML issues about other integrations. Looking under
+ * issue_domain first returned every one of those with no text at all (GamlaBio,
+ * 17 Dec 2026: 26 Spook repairs, all title null). issue_domain stays as the
+ * fallback for anything that does keep its strings there.
+ *
+ * A fixable issue has no description of its own; what the UI shows is the first
+ * step of its fix flow, a confirm form or (Spook) a menu called init. The
+ * menu's choices come back as fix_options, since they are what "fix it" means.
+ */
 export function describeIssue(issue: RepairIssue, resources: Record<string, string>) {
-	const owner = issue.issue_domain || issue.domain;
-	const base = `component.${owner}.issues.${issue.translation_key ?? issue.issue_id}`;
+	const key = issue.translation_key ?? issue.issue_id;
 	const placeholders = issue.translation_placeholders ?? undefined;
-	const title = fill(resources[`${base}.title`], placeholders);
-	const description = fill(
-		resources[`${base}.description`] ?? resources[`${base}.fix_flow.step.confirm.description`],
-		placeholders
-	);
-	return { title: title ?? null, description: description ?? null };
+	const owners = [...new Set([issue.domain, issue.issue_domain].filter((o): o is string => Boolean(o)))];
+	let title: string | undefined;
+	let description: string | undefined;
+	let fixOptions: Record<string, string> | undefined;
+	for (const owner of owners) {
+		const base = `component.${owner}.issues.${key}`;
+		const steps = `${base}.fix_flow.step.`;
+		const stepDescription = () => {
+			for (const step of ["init", "confirm"]) {
+				if (resources[`${steps}${step}.description`] !== undefined) return resources[`${steps}${step}.description`];
+			}
+			const any = Object.keys(resources).find((k) => k.startsWith(steps) && k.endsWith(".description"));
+			return any ? resources[any] : undefined;
+		};
+		title ??= fill(resources[`${base}.title`] ?? resources[`${steps}init.title`] ?? resources[`${steps}confirm.title`], placeholders);
+		description ??= fill(resources[`${base}.description`] ?? stepDescription(), placeholders);
+		if (!fixOptions) {
+			const menu = `${steps}init.menu_options.`;
+			const options = Object.keys(resources).filter((k) => k.startsWith(menu));
+			if (options.length > 0) {
+				fixOptions = Object.fromEntries(
+					options.map((k) => [k.slice(menu.length), fill(resources[k], placeholders) ?? ""])
+				);
+			}
+		}
+	}
+	return {
+		title: title ?? null,
+		description: description ?? null,
+		...(fixOptions ? { fix_options: fixOptions } : {})
+	};
+}
+
+/** Every integration whose translations may hold an issue's words: the raiser first, then the one it is about. */
+export function translationOwners(issues: RepairIssue[]): string[] {
+	return [...new Set(issues.flatMap((issue) => [issue.domain, issue.issue_domain]).filter((o): o is string => Boolean(o)))];
 }
 
 export function registerRepairTools(server: McpServer, ctx: ToolContext): void {
@@ -85,7 +128,7 @@ export function registerRepairTools(server: McpServer, ctx: ToolContext): void {
 
 				let resources: Record<string, string> = {};
 				let translationsError: string | undefined;
-				const owners = [...new Set(issues.map((issue) => issue.issue_domain || issue.domain))];
+				const owners = translationOwners(issues);
 				if (owners.length > 0) {
 					try {
 						const got = await ctx.rest.sendWsCommand<{ resources?: Record<string, string> }>({

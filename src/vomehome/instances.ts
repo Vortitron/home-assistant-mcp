@@ -345,7 +345,8 @@ export function createInstanceManager(
 		upsertSceneConfig: (sceneId, sceneConfig) => currentRest().upsertSceneConfig(sceneId, sceneConfig),
 		deleteSceneConfig: (sceneId) => currentRest().deleteSceneConfig(sceneId),
 		sendWsCommand: (command) => currentRest().sendWsCommand(command),
-		speechToText: (entityId, wavBase64, language) => currentRest().speechToText(entityId, wavBase64, language)
+		speechToText: (entityId, wavBase64, language) => currentRest().speechToText(entityId, wavBase64, language),
+		dashboardScreenshot: (screenshot) => currentRest().dashboardScreenshot(screenshot)
 	};
 
 	return {

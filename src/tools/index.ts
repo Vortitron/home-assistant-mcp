@@ -8,6 +8,7 @@ import { registerRegistryTools } from "./registry.js";
 import { registerTemplateTools } from "./templates.js";
 import { registerAutomationTools } from "./automations.js";
 import { registerDashboardTools } from "./dashboards.js";
+import { registerDashboardScreenshotTools } from "./dashboardScreenshot.js";
 import { registerLogTools } from "./logs.js";
 import { registerCameraTools } from "./cameras.js";
 import { registerSpeechTools } from "./speech.js";
@@ -65,6 +66,7 @@ export function registerAllTools(rawServer: McpServer, ctx: ToolContext): void {
 	registerTemplateTools(server, ctx);
 	registerAutomationTools(server, ctx);
 	registerDashboardTools(server, ctx);
+	registerDashboardScreenshotTools(server, ctx);
 	registerLogTools(server, ctx);
 	registerCameraTools(server, ctx);
 	registerSpeechTools(server, ctx);

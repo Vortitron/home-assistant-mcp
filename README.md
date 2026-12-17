@@ -172,9 +172,25 @@ settings gives an AI app on Home Assistant's own server those tools too.
 | `ha_delete_dashboard` | Delete a dashboard by id, cards and all (needs `HA_ALLOW_CONFIG_WRITE`). |
 | `ha_list_dashboard_resources` | The JavaScript modules and stylesheets custom cards load. |
 | `ha_set_dashboard_resource` / `ha_delete_dashboard_resource` | Register a custom card's module (or a stylesheet), change its URL, or remove it. A resource runs in the browser of everyone who opens Home Assistant, so prefer a file in the home (`/local/…`) (needs `HA_ALLOW_CONFIG_WRITE`). |
+| `ha_dashboard_screenshot` | A picture of one view, as an image the agent can see: check how a card edit came out. Presets mobile/tablet/desktop or a size, light or dark. Read access only. |
 
 > Dashboards use Home Assistant's WebSocket API. In brokered mode VomeHome proxies
 > an allowlisted subset via `POST /api/v1/instances/<id>/ha/ws/command`.
+
+**Dashboard screenshots.** Through VomeHome, Vome takes the picture on its own
+side, so nothing is installed on your machine and no port is opened at home.
+It never signs in as you: the Vome integration in your Home Assistant makes a
+read-only "Vome viewer" user and gives Vome a five-minute token for it, once
+per picture, and Vome keeps neither the token nor the picture. The renderer
+talks to nothing but your home. Camera and image pictures come out blank
+unless the API key has the **Cameras** tick, and the answer names the key and
+the tick. Every picture is in the key's audit log. It works for homes hosted
+by Vome and for linked homes with a Vome address; a dashboard marked "Admin
+only" can't be shot, because the viewer is not an admin.
+In direct mode the picture is taken on your machine with your own token, if
+Playwright's Chromium is installed next to the server
+(`npm install -g playwright-core && npx playwright install chromium-headless-shell`).
+Cameras stay blank while `camera` is in `HA_DENY_DOMAINS` (the default).
 | `ha_fire_event` | Fire a custom event on the event bus. |
 
 ### ESPHome (brokered to a relay-connected HA)
@@ -927,7 +943,8 @@ services, read config, render templates — **plus automation editing**:
 `ha_get_automation`, `ha_set_automation`, `ha_delete_automation` and
 `ha_check_config`. **Lovelace dashboards** are brokered too:
 `ha_list_dashboards`, `ha_get_dashboard`, `ha_save_dashboard`,
-`ha_create_dashboard`, `ha_update_dashboard`, `ha_delete_dashboard` (writes need `ha:config`).
+`ha_create_dashboard`, `ha_update_dashboard`, `ha_delete_dashboard` (writes need `ha:config`),
+and `ha_dashboard_screenshot` takes a picture of a view (`ha:read`; cameras need the Cameras tick).
 Reading an automation needs `ha:read`; writing one needs the
 separate **`ha:config`** scope on the token *for that instance*, enforced
 server-side. The client write guards (`HA_ALLOW_WRITE` / `HA_ALLOW_CONFIG_WRITE`)

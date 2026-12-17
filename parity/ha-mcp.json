@@ -709,12 +709,12 @@
 			"summary": "Get a snapshot image from a Home Assistant camera or image entity."
 		},
 		"ha_get_dashboard_screenshot": {
-			"status": "gap",
-			"weight": 2,
+			"status": "covered",
 			"ours": [
+				"ha_dashboard_screenshot",
 				"ha_view_snapshot"
 			],
-			"note": "ours returns the view's data, not a rendered picture; an agent can't see what its card edit looks like",
+			"note": "a rendered picture of a view as MCP image content: dashboard, view, mobile/tablet/desktop presets or a size, light/dark, png/jpeg. Through VomeHome rendered by Vome as a read-only viewer with a five-minute token (never the owner), ha:read only, cameras blank without the key's Cameras tick, audited, no add-on to install. Not offered: zoom, orientation, language, wait_ms, full_page (HA scrolls inside the page) or a render timeout knob (fixed 25 s)",
 			"params": {
 				"dashboard_path": [],
 				"url_path": [],

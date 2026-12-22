@@ -69,7 +69,14 @@ def extract_tools(repo: pathlib.Path) -> dict[str, dict]:
 	if not tool_dir.is_dir():
 		raise SystemExit(f"error: {tool_dir} not found; has ha-mcp moved its tools?")
 	for path in sorted(tool_dir.rglob("*.py")):
-		tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+		try:
+			tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+		except SyntaxError as exc:
+			# Exit 2, not a traceback's 1: 1 means "something to review".
+			print(f"error: Python {sys.version_info.major}.{sys.version_info.minor} cannot read ha-mcp's "
+			      f"{path.name}:{exc.lineno} ({exc.msg}). It is written for a newer Python; run this with "
+			      "one, e.g. `uv run --python 3.14 scripts/ha-mcp-parity.py`.", file=sys.stderr)
+			raise SystemExit(2) from None
 		for node in ast.walk(tree):
 			if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
 				continue

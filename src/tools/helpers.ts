@@ -10,6 +10,7 @@ import { NodeRedError } from "../nodered/client.js";
 import type { NodeRedClient } from "../nodered/client.js";
 import type { VomeHomeClient } from "../vomehome/client.js";
 import type { InstanceManager } from "../vomehome/instances.js";
+import type { RulesKeeper } from "../rules/ownerRules.js";
 
 /**
  * Everything a tool handler needs, assembled once in index.ts and threaded
@@ -33,6 +34,8 @@ export interface ToolContext {
 	 * (`instanceCheck.ts`); tests that build a context by hand leave it out.
 	 */
 	instanceChoice?: InstanceChoice;
+	/** The owner's rules for the AI using this key (rules/ownerRules.ts); absent when there is nowhere to read any. */
+	rules?: RulesKeeper;
 }
 
 /**

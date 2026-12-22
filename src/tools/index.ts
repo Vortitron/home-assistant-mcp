@@ -48,6 +48,8 @@ import { registerCalendarTools } from "./calendar.js";
 import { registerConfigObjectTools } from "./configObjects.js";
 import { registerRadioTools } from "./radios.js";
 import { registerGuideTool } from "../guidance/register.js";
+import { withOwnerRules } from "../rules/ownerRules.js";
+import { registerRulesTool } from "./rules.js";
 
 /**
  * Registers every tool group on the given server.
@@ -57,10 +59,12 @@ import { registerGuideTool } from "../guidance/register.js";
  * here rather than at each call site means a tool added later cannot forget
  * to say where it ran. Inside that, the first call checks the starting
  * instance is online (see ``instanceCheck``); it sits inside so it runs
- * before the stamp's ``instance_id`` guard.
+ * before the stamp's ``instance_id`` guard. The owner's rules for the AI
+ * go on the session's first replies (see ``rules/ownerRules``).
  */
 export function registerAllTools(rawServer: McpServer, ctx: ToolContext): void {
-	const server = withInstanceStamp(withStartingInstanceCheck(rawServer, ctx), ctx);
+	const ruled = withOwnerRules(rawServer, ctx.rules);
+	const server = withInstanceStamp(withStartingInstanceCheck(ruled, ctx), ctx);
 	registerSystemTools(server, ctx);
 	registerStateTools(server, ctx);
 	registerServiceTools(server, ctx);
@@ -106,6 +110,8 @@ export function registerAllTools(rawServer: McpServer, ctx: ToolContext): void {
 	registerCalendarTools(server, ctx);
 	registerConfigObjectTools(server, ctx);
 	registerRadioTools(server, ctx);
-	// Reads no home: on the unwrapped server, so it works with none and is not stamped.
-	registerGuideTool(rawServer, ctx);
+	// These read no home: outside the instance wrappers, so they work with none
+	// and are not stamped. A guide is often the first call, so it carries the rules.
+	registerGuideTool(ruled, ctx);
+	registerRulesTool(rawServer, ctx);
 }

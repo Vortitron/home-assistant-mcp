@@ -55,7 +55,11 @@ async function main(): Promise<void> {
 	});
 	const { ws } = ctx;
 
-	const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { instructions: serverInstructions() });
+	await ctx.rules?.load();
+	const server = new McpServer(
+		{ name: SERVER_NAME, version: SERVER_VERSION },
+		{ instructions: serverInstructions({ ownerRules: ctx.rules?.text() }) }
+	);
 	registerAllTools(server, ctx);
 	registerGuidance(server);
 

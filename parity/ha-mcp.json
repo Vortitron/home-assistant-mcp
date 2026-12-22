@@ -1768,6 +1768,10 @@
 		"ha_app_install": {
 			"status": "covered",
 			"note": "hosted endpoint plus the relay; nothing to install in the home"
+		},
+		"custom_instructions": {
+			"status": "covered",
+			"note": "theirs is one text for the whole server, set in its add-on and sent only when a session opens; ours is one for every key plus one per key, written on vome.io (HA_AI_RULES on a direct connection), sent in the instructions and on the first replies, and an edit reaches open sessions"
 		}
 	}
 }

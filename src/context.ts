@@ -18,6 +18,7 @@ import { createNodeRedClient } from "./nodered/client.js";
 import { createVomeHomeClient } from "./vomehome/client.js";
 import { createInstanceManager } from "./vomehome/instances.js";
 import { createFailoverChecker } from "./vomehome/failover.js";
+import { createRulesKeeper } from "./rules/ownerRules.js";
 import type { InstanceChoice, ToolContext } from "./tools/helpers.js";
 
 export function createToolContext(
@@ -58,6 +59,16 @@ export function createToolContext(
 		? createBrokeredEsphomeDashboardClient(config, logger, () => instances.activeId())
 		: createUnavailableEsphomeClient();
 	const nodered = createNodeRedClient(config, logger);
+	// Read by whoever opens the session (`rules.load()`), so the opening
+	// instructions can carry them.
+	const rules =
+		vomehome.isEnabled() || config.aiRules
+			? createRulesKeeper({
+					logger,
+					local: config.aiRules,
+					...(vomehome.isEnabled() ? { fetchRules: () => vomehome.rules() } : {})
+				})
+			: undefined;
 	return {
 		config,
 		logger,
@@ -67,6 +78,7 @@ export function createToolContext(
 		nodered,
 		vomehome,
 		instances,
+		...(rules ? { rules } : {}),
 		...(config.brokered && options.instanceChoice ? { instanceChoice: options.instanceChoice } : {})
 	};
 }

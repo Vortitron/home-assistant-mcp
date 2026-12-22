@@ -434,6 +434,7 @@ Typical developer flow: `vomehome_create_instance` → wait until running → `h
 | Tool | Description |
 | --- | --- |
 | `ha_get_guide` | The guides in [Guidance](#guidance): no arguments lists them, `name` reads one, `file` reads one of its files, cut to a section with `#anchor`. Read-only, reads no home, and works in a session that has none yet. |
+| `vome_rules` | The rules the owner wrote for the AI using this key ([Your rules for the AI](#your-rules-for-the-ai)). Read-only; reads no home. |
 
 ---
 
@@ -617,6 +618,7 @@ config.
 | `HA_ALLOW_CONFIG_WRITE` | off (direct) / permissive (brokered) | Local guard for editing automation config. Same semantics as `HA_ALLOW_WRITE`. |
 | `HA_ALLOW_RADIO` | off (direct) / permissive (brokered) | Local guard for changing Zigbee, Z-Wave, Matter and Thread networks (pairing, removing devices, Z-Wave parameters). Needs `HA_ALLOW_CONFIG_WRITE` too. In brokered mode the API key's "Change Zigbee, Z-Wave, Matter and Thread networks" tick decides, server-side; `false` only adds a local block. |
 | `HA_ALLOW_CODE` | off (direct) / permissive (brokered) | Local guard for installing third-party code: custom cards' JavaScript (dashboard resources), Marketplace and HACS downloads, add-ons and add-on stores. Needs `HA_ALLOW_CONFIG_WRITE` too. In brokered mode the API key's "Install third-party code" tick decides, server-side. Vome's own add-on needs no tick. |
+| `HA_AI_RULES` | _(empty)_ | Your own rules for the AI, in plain words, for a direct connection. Through Vome, write them on vome.io instead. See [Your rules for the AI](#your-rules-for-the-ai). |
 | `NODERED_URL` | _(disabled)_ | Node-RED editor/admin base URL, e.g. `http://homeassistant.local:1880`. Enables the `nodered_*` tools. |
 | `NODERED_TOKEN` | — | Bearer token if Node-RED `adminAuth` is enabled. |
 | `NODERED_USERNAME` / `NODERED_PASSWORD` | — | Credentials exchanged for a token via `/auth/token`, if you prefer not to mint one by hand. |
@@ -967,6 +969,21 @@ Designed to be safe to point at a real home:
 
 Tools are also annotated with MCP hints (`readOnlyHint`, `destructiveHint`) so
 clients can warn before destructive calls.
+
+### Your rules for the AI
+
+Tell the AI how you want it to work: "ask me before you restart anything", "name
+automations by room", "leave the heating alone". On vome.io, under **Account → API
+tokens**, you can write rules for **every key** and extra ones for **a single key**;
+where they disagree, the key's own win. On a direct connection, set `HA_AI_RULES`.
+
+The AI gets them when a session opens and again with its first replies, because some
+clients shorten or hide a server's opening message. An edit reaches a session that is
+already open within about five minutes. `vome_rules` shows them on request. Only you
+can change them, signed in: no key can, so an AI can't rewrite its own rules.
+
+**Rules guide the AI; they don't stop it.** It can misread one or forget it. What a key
+must not touch belongs in its access level and ticks, which Vome enforces on every call.
 
 ### What the write‑guard protects (and what it doesn't)
 

@@ -38,6 +38,9 @@ interface FakePortal {
 	close: () => Promise<void>;
 }
 
+/** What the fake portal answers for the key's rules; undefined is a portal without the route. */
+let ownerRules: { account: string; key: string; key_name: string } | undefined;
+
 /**
  * Stands in for the VomeHome portal: just enough of `/api/v1/instances` for a
  * session to discover what its token can reach, plus one brokered HA endpoint,
@@ -64,6 +67,11 @@ async function makeFakePortal(): Promise<FakePortal> {
 		}
 		if (token !== GOOD_TOKEN && token !== NO_INSTANCE_TOKEN) {
 			json(401, { error: "bad token" });
+			return;
+		}
+		if (req.url === "/api/v1/rules") {
+			if (ownerRules === undefined) json(404, { error: "not_found" });
+			else json(200, ownerRules);
 			return;
 		}
 		if (req.url?.includes("/ha/files/upload-link") && req.method === "POST") {
@@ -427,6 +435,46 @@ describe("MCP HTTP server", () => {
 			const listed = JSON.parse(textOf(await client.callTool({ name: "vomehome_list_instances", arguments: {} })).split("\n[")[0] ?? "{}");
 			expect(listed.active_instance).toBe("inst-new");
 			await client.close();
+		});
+	});
+
+	describe("the owner's rules for the AI", () => {
+		afterEach(() => {
+			ownerRules = undefined;
+		});
+
+		async function connect(token = GOOD_TOKEN): Promise<Client> {
+			const client = new Client({ name: "rules-test", version: "1" });
+			await client.connect(
+				new StreamableHTTPClientTransport(new URL(endpoint), {
+					requestInit: { headers: { Authorization: `Bearer ${token}` } }
+				})
+			);
+			return client;
+		}
+
+		it("opens the session with them, ahead of the guides, and puts them on the first replies", async () => {
+			ownerRules = { account: "Ask before a restart.", key: "Dashboards only.", key_name: "Laptop" };
+			const client = await connect();
+			const instructions = client.getInstructions() ?? "";
+			expect(instructions).toContain("Ask before a restart.");
+			expect(instructions.indexOf("Dashboards only.")).toBeLessThan(instructions.indexOf("ha_get_guide"));
+			const reply = await client.callTool({ name: "ha_get_guide", arguments: {} });
+			const blocks = (reply.content as { text: string }[]).map((b) => b.text);
+			expect(blocks[0]).not.toContain("[vome-rules]");
+			expect(blocks.at(-1)).toContain('For this key ("Laptop")');
+			await client.close();
+		});
+
+		it("says nothing when there are none, or the portal has no such route", async () => {
+			for (const answer of [{ account: "", key: "", key_name: "Laptop" }, undefined]) {
+				ownerRules = answer;
+				const client = await connect();
+				expect(client.getInstructions()).not.toContain("[vome-rules]");
+				const reply = await client.callTool({ name: "ha_get_guide", arguments: {} });
+				expect(JSON.stringify(reply.content)).not.toContain("[vome-rules]");
+				await client.close();
+			}
 		});
 	});
 

@@ -17,9 +17,13 @@ export const GUIDANCE_INSTRUCTIONS =
 	"not. Through Vome, a refusal names the permission the home's owner controls on the key at vome.io: tell the " +
 	"user which one, and never work around it.";
 
-/** The session's instructions: the guides, after what to do first when the key reaches no home. */
-export function serverInstructions(noHomeYet?: string): string {
-	return noHomeYet ? `${noHomeYet}\n\n${GUIDANCE_INSTRUCTIONS}` : GUIDANCE_INSTRUCTIONS;
+/**
+ * The session's instructions: what to do first when the key reaches no home,
+ * then the owner's rules, then the guides. The rules come before the guides
+ * because Claude Code keeps only about 2 KB of this.
+ */
+export function serverInstructions(options: { noHomeYet?: string; ownerRules?: string } = {}): string {
+	return [options.noHomeYet, options.ownerRules, GUIDANCE_INSTRUCTIONS].filter(Boolean).join("\n\n");
 }
 
 /**

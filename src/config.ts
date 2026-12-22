@@ -154,6 +154,8 @@ export interface Config {
 	esphome: EsphomeConfig;
 	nodered: NodeRedConfig;
 	vomehome: VomeHomeConfig;
+	/** HA_AI_RULES: the user's own rules for the AI, set on this machine. */
+	aiRules: string;
 }
 
 export interface ConfigProblem {
@@ -390,6 +392,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 		// One route to ESPHome: the VomeHome relay. There is nothing to configure
 		// and nothing to enable separately — if HA is brokered, ESPHome is too.
 		esphome: { brokered, enabled: brokered },
+		aiRules: (env.HA_AI_RULES ?? "").trim(),
 		nodered: {
 			url: noderedUrl,
 			token: (env.NODERED_TOKEN ?? "").trim(),

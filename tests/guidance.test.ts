@@ -144,7 +144,11 @@ describe("guidance over MCP", () => {
 	it("tells every session about the guides, after the no-home advice when there is no home", async () => {
 		const client = await connect();
 		expect(client.getInstructions()).toBe(GUIDANCE_INSTRUCTIONS);
-		expect(serverInstructions("No home.")).toBe(`No home.\n\n${GUIDANCE_INSTRUCTIONS}`);
+		expect(serverInstructions({ noHomeYet: "No home." })).toBe(`No home.\n\n${GUIDANCE_INSTRUCTIONS}`);
+		// The owner's rules come before the guides: clients cut the end off.
+		expect(serverInstructions({ noHomeYet: "No home.", ownerRules: "Rules." })).toBe(
+			`No home.\n\nRules.\n\n${GUIDANCE_INSTRUCTIONS}`
+		);
 		await client.close();
 	});
 

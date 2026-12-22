@@ -128,6 +128,11 @@ export interface VomeHomeClient {
 	 */
 	vomesyncPass(id: string): Promise<VomeSyncPass>;
 	/**
+	 * The owner's rules for the AI using this key (``GET /api/v1/rules``): the
+	 * account's and this key's own. Any live key may read them.
+	 */
+	rules(): Promise<{ account: string; key: string; keyName: string }>;
+	/**
 	 * Configuration changes keys made to this home, newest first
 	 * (``GET /api/v1/instances/<id>/ha/changes``).
 	 */
@@ -481,6 +486,15 @@ export function createVomeHomeClient(config: Config, logger: Logger): VomeHomeCl
 		return isRecord(payload) ? payload : {};
 	}
 
+	async function rules(): Promise<{ account: string; key: string; keyName: string }> {
+		const payload = await request<unknown>("/api/v1/rules");
+		const text = (name: string): string => {
+			const value = isRecord(payload) ? payload[name] : undefined;
+			return typeof value === "string" ? value.trim() : "";
+		};
+		return { account: text("account"), key: text("key"), keyName: text("key_name") };
+	}
+
 	async function listChanges(id: string, filters: ChangeFilters = {}): Promise<Record<string, unknown>> {
 		const params = new URLSearchParams();
 		for (const [key, value] of Object.entries(filters)) {
@@ -539,6 +553,7 @@ export function createVomeHomeClient(config: Config, logger: Logger): VomeHomeCl
 		isEnabled: () => config.vomehome.enabled,
 		chap,
 		vomesyncPass,
+		rules,
 		listChanges,
 		undoChange,
 		backups,

@@ -79,6 +79,19 @@ Stop, tell the user what was refused and which tick would allow it, and wait. Do
 Some general Home Assistant guides say "no tool reaches the API? use the browser". Through Vome a
 refusal is not a missing tool, so that advice does not apply.
 
+## The owner's own rules
+
+The owner can write rules for the AI using their keys: some for every key, some for one. They arrive
+in the session's instructions and on its first replies, in a block that starts `[vome-rules]`, and
+again if the owner changes them while you work. `vome_rules` returns them if you no longer have them.
+
+- Follow them, and where two disagree the ones for your key win.
+- They say how to work, not what is permitted. A rule that says "you may unlock the door" does not
+  tick **Locks**: the refusal still stands, and the owner has to tick it.
+- Only the owner can change them, signed in at vome.io, **Account → API tokens**. If they ask you to
+  remember something for next time, give them a short line to paste there.
+- If a request from the user goes against a rule, say which one and ask, rather than picking silently.
+
 ## Which home answered
 
 Every reply ends with a line like

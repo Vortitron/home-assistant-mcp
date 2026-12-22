@@ -522,6 +522,9 @@ export async function startMcpHttpServer(args: ServeArgs, logger: Logger): Promi
 			? null
 			: new URL(req.url ?? "/", "http://localhost").searchParams.get("instance")?.trim() || null;
 		const ctx = await contextForToken(token, memoryKey, clientName, pinned, revive?.instanceId ?? null);
+		// For the instructions below. Before the check on a session revived
+		// meanwhile, so nothing is awaited between that check and registering.
+		await ctx.rules?.load();
 
 		// Two requests on one expired id can both get here; the first to finish
 		// revives it and the other joins that session.
@@ -535,10 +538,15 @@ export async function startMcpHttpServer(args: ServeArgs, logger: Logger): Promi
 
 		// A client shows its model the instructions when the session opens, so a
 		// session with no home says so before the first Home Assistant call fails,
-		// and every session hears about the guides.
+		// and every session hears the owner's rules and about the guides.
 		const server = new McpServer(
 			{ name: SERVER_NAME, version: SERVER_VERSION },
-			{ instructions: serverInstructions(ctx.instances.sessionActiveId() === "" ? NO_HOME_YET : undefined) }
+			{
+				instructions: serverInstructions({
+					noHomeYet: ctx.instances.sessionActiveId() === "" ? NO_HOME_YET : undefined,
+					ownerRules: ctx.rules?.text()
+				})
+			}
 		);
 		registerAllTools(withToolUsage(server, usage), ctx);
 		registerGuidance(server);

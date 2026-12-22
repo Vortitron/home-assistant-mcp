@@ -1,7 +1,7 @@
 {
 	"about": "Every homeassistant-ai/ha-mcp tool mapped to ours. status: covered (we do it), partial (we do some of it; note says what not), gap (we can't), not-wanted (deliberately not; note says why), unreviewed (new, needs a status). weight 1-3: how much a user would miss it. params: what was last reviewed, stamped by scripts/ha-mcp-parity.py --accept. Check: python3 -I scripts/ha-mcp-parity.py --gaps",
-	"reviewed_against": "c815887 2026-12-17",
-	"reviewed_on": "2026-12-17",
+	"reviewed_against": "ec00f50e 2026-12-22",
+	"reviewed_on": "2026-12-22",
 	"tools": {
 		"ha_bulk_control": {
 			"status": "partial",
@@ -226,9 +226,7 @@
 			],
 			"note": "input_*, counter, timer, schedule only; config-flow helpers (template, utility_meter, derivative, threshold, group, ...) are separate config entries with no helper-shaped view",
 			"params": {
-				"helper_type": [
-					"all"
-				],
+				"helper_type": [],
 				"limit": [],
 				"offset": [],
 				"describe": [],
@@ -458,9 +456,7 @@
 			],
 			"note": "config-flow helpers only through the raw config flow, so an agent has to know the flow's steps",
 			"params": {
-				"helper_type": [
-					"config_subentry"
-				],
+				"helper_type": [],
 				"name": [],
 				"helper_id": [],
 				"entry_id": [],
@@ -1123,7 +1119,7 @@
 				"vome_list_changes",
 				"vome_undo_change"
 			],
-			"note": "HA backups via the Supervisor API. Edits: Vome's broker keeps the old version of every config change any key makes (automations, scripts, scenes, dashboards, helpers, registries, energy, files) in the home, lists it and undoes it (vome_list_changes, vome_undo_change, and on vome.io); a changed-since check shows both versions. No diff/export/import of snapshots, no backup settings",
+			"note": "HA backups via the Supervisor API. Edits: Vome's broker keeps the old version of every config change any key makes (automations, scripts, scenes, dashboards, helpers, registries, energy, files) in the home, lists it and undoes it (vome_list_changes, vome_undo_change, and on vome.io); a changed-since check shows both versions. No diff/export/import of snapshots, no backup settings; from_previous_dir (reading their own earlier auto-backup folder after an upgrade) does not apply: Vome's change history is not moved between releases",
 			"params": {
 				"scope": [
 					"edits",
@@ -1158,6 +1154,7 @@
 				"entity_id": [],
 				"backup_name": [],
 				"older_than_days": [],
+				"from_previous_dir": [],
 				"settings_file": [],
 				"limit": []
 			},
@@ -1289,21 +1286,22 @@
 		},
 		"ha_manage_pipeline": {
 			"status": "partial",
-			"weight": 1,
+			"weight": 2,
 			"ours": [
 				"ha_list_assist_pipelines",
 				"ha_set_assist_pipeline",
 				"ha_speech_to_text"
 			],
-			"note": "no conversation-agent or wake-word management",
+			"note": "no conversation-agent or wake-word management; no listing or calling the tools of Home Assistant's LLM APIs (llm_api, via their component), so an agent cannot run a tool another integration exposes to Assist",
 			"params": {
 				"command": [],
 				"integration": [],
+				"llm_api": [],
 				"data": [],
 				"listen": [],
 				"timeout": []
 			},
-			"summary": "Manage Assist through its integrations' own WebSocket commands and services: pipelines, conversation agents, speech engines, satellites and timer lists."
+			"summary": "Manage Assist through its integrations' own WebSocket commands and services, and call the tools of the LLM APIs registered in Home Assistant: pipelines, conversation agents, speech engines, satellites"
 		},
 		"ha_manage_radio": {
 			"status": "partial",
@@ -1772,6 +1770,10 @@
 		"custom_instructions": {
 			"status": "covered",
 			"note": "theirs is one text for the whole server, set in its add-on and sent only when a session opens; ours is one for every key plus one per key, written on vome.io (HA_AI_RULES on a direct connection), sent in the instructions and on the first replies, and an edit reaches open sessions"
+		},
+		"instance_identifier": {
+			"status": "not-wanted",
+			"note": "a server setting that renames tools (ha1_...) so several homes can sit in one client; each of our keys is its own endpoint and the client names the connection, so nothing to rename"
 		}
 	}
 }

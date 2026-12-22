@@ -95,5 +95,7 @@ export const CURATED_WS_COMMANDS: Readonly<Record<string, string>> = {
 	"zha/devices": "Zigbee devices (ZHA).",
 	"zwave_js/network_status": "Z-Wave network status.",
 	"thread/list_datasets": "Thread datasets.",
-	"vomesync/ws_commands/list": "Every WebSocket command this home has registered (Vome integration)."
+	"vomesync/ws_commands/list": "Every WebSocket command this home has registered (Vome integration).",
+	"vomesync/llm_tools/list": "AI tools other integrations offer (use ha_list_ai_tools).",
+	"vomesync/llm_tools/call": "Run one of them (use ha_call_ai_tool; needs its own tick on the key)."
 };

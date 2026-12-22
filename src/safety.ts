@@ -121,3 +121,21 @@ export function evaluateCodeInstall(safety: SafetyConfig): WriteDecision {
 	}
 	return safety.allowCode === true ? { allowed: true, reason: OK } : { allowed: false, reason: CODE_OFF };
 }
+
+const AI_TOOLS_OFF =
+	"Running other integrations' AI tools is off. Set HA_ALLOW_AI_TOOLS=true to allow it (through Vome, the API " +
+	"key's own \"Use other integrations' AI tools\" tick decides instead). They act inside Home Assistant, where " +
+	"the other limits here cannot hold them.";
+
+/**
+ * Running a tool another integration offers assistants (see ha/aiToolPolicy.ts).
+ * Needs config writes and HA_ALLOW_AI_TOOLS; through Vome the key's
+ * "Use other integrations' AI tools" tick is the real boundary.
+ */
+export function evaluateAiTools(safety: SafetyConfig): WriteDecision {
+	const config = evaluateConfigWrite(safety);
+	if (!config.allowed) {
+		return config;
+	}
+	return safety.allowAiTools === true ? { allowed: true, reason: OK } : { allowed: false, reason: AI_TOOLS_OFF };
+}

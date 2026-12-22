@@ -34,13 +34,16 @@ even with Control: **Locks**, **Alarm panels**, **Covers** (garage doors, gates,
 pictures in dashboard screenshots). An automation, script or scene that would reach one of them,
 saved or run, needs the same tick.
 
-Three more ticks are powers past the broker itself, each off by default and never given by signing
+Four more ticks are powers past the broker itself, each off by default and never given by signing
 in or by creating a test home:
 
 - **Change Zigbee, Z-Wave, Matter and Thread networks** (`ha:radio`): pair and remove devices,
   change Z-Wave settings, read a network key. Needs Control + automations on the home as well.
 - **Install third-party code** (`ha:code`): custom cards' JavaScript (dashboard resources),
   Marketplace and HACS downloads, add-ons and add-on stores. Vome's own app needs no tick.
+- **Use other integrations' AI tools** (`ha:tools`): run the tools KNX, Spook and others offer
+  assistants (`ha_call_ai_tool`). They act inside Home Assistant, where the other ticks cannot hold
+  them. Needs Control + automations on the home as well. Listing them needs only See.
 - **Sign in to Home Assistant as you** (`ha:login`): a one-click owner login
   (`vomehome_get_login_url`). It gets past every other tick and outlives the key.
 
@@ -57,6 +60,7 @@ gets full access to a home it creates, and to no other home it was not given.
 | `Sensitive devices are off for an API key …` (or a refusal naming `lock`, `alarm_control_panel`, `cover`, `valve`, `camera`) | That device type is blocked for this key. | Tick that type under **Also allow sensitive devices**. |
 | `… ha:radio` / "Change Zigbee, Z-Wave, Matter and Thread networks" | Pairing, removing or changing a radio device, or an automation that does. | Tick **Change Zigbee, Z-Wave, Matter and Thread networks**. |
 | `… ha:code` / "Install third-party code" | Installing a custom card, Marketplace or HACS download, or add-on. | Tick **Install third-party code**. |
+| `… ha:tools` / "Use other integrations' AI tools" | Running a tool another integration offers. | Tick **Use other integrations' AI tools**. |
 | `… ha:login` | A sign-in link was asked for. | Tick **Sign in to Home Assistant as you** (it is a full owner login: only if they mean it). |
 | `This automation reaches: …` / `This script reaches: …` | What it does, directly or through a script, device, area or scene, needs a tick the key lacks; a templated action or target counts until every sensitive type is ticked. | The tick the reply names, or write the step without a template. |
 | `missing required scope(s): instances:read` / `instances:write` | The key cannot list or create homes. | Tick **Create & reboot instances**, or make a key that has it. |

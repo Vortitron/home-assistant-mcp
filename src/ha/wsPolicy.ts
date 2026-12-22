@@ -1,6 +1,7 @@
 import type { SafetyConfig } from "../config.js";
 import { evaluateCodeInstall, evaluateConfigWrite, evaluateRadioWrite, type WriteDecision } from "../safety.js";
 import { radioWriteNeedsTick } from "../tools/radioPolicy.js";
+import { aiToolDecision } from "./aiToolPolicy.js";
 import { codeInstallNeedsTick } from "./codePolicy.js";
 
 /**
@@ -167,6 +168,10 @@ export function evaluateWsCommand(
 	const code = codeWsDecision(type, safety, command);
 	if (code && !code.allowed) {
 		return { ...code, scope };
+	}
+	const aiTool = aiToolDecision(type, safety, command);
+	if (aiTool && !aiTool.allowed) {
+		return { ...aiTool, scope };
 	}
 	if (scope === "read") {
 		return { allowed: true, scope, reason: "ok" };

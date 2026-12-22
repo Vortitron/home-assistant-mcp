@@ -1045,9 +1045,10 @@
 			"weight": 1,
 			"ours": [
 				"ha_list_services",
-				"ha_list_ws_commands"
+				"ha_list_ws_commands",
+				"ha_list_ai_tools"
 			],
-			"note": "WS command catalogue covered by ha_list_ws_commands (the home's own list via vomesync/ws_commands/list, else curated); no LLM API tool list",
+			"note": "WS command catalogue covered by ha_list_ws_commands (the home's own list via vomesync/ws_commands/list, else curated); LLM API tools by ha_list_ai_tools",
 			"params": {
 				"domain": [],
 				"query": [],
@@ -1290,9 +1291,11 @@
 			"ours": [
 				"ha_list_assist_pipelines",
 				"ha_set_assist_pipeline",
-				"ha_speech_to_text"
+				"ha_speech_to_text",
+				"ha_list_ai_tools",
+				"ha_call_ai_tool"
 			],
-			"note": "no conversation-agent or wake-word management; no listing or calling the tools of Home Assistant's LLM APIs (llm_api, via their component), so an agent cannot run a tool another integration exposes to Assist",
+			"note": "no conversation-agent or wake-word management. llm_api covered: ha_list_ai_tools / ha_call_ai_tool, behind the key's own ha:tools tick, a confirm step and a check of the arguments; Core's built-in tools and connected MCP servers are left out on purpose (they would go round the key's permissions)",
 			"params": {
 				"command": [],
 				"integration": [],

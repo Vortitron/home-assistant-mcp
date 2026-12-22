@@ -31,6 +31,13 @@ export interface SafetyConfig {
 	 * "Install third-party code" tick decides. Optional, like allowRadio.
 	 */
 	allowCode?: boolean;
+	/**
+	 * Allow running the AI tools other integrations offer (KNX, Spook, …).
+	 * HA_ALLOW_AI_TOOLS, off by default in direct mode; through Vome it
+	 * defaults on and the API key's "Use other integrations' AI tools" tick
+	 * decides. Optional, like allowRadio.
+	 */
+	allowAiTools?: boolean;
 }
 
 export interface EsphomeConfig {
@@ -366,6 +373,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 	const allowConfigWrite = parseBoolean(env.HA_ALLOW_CONFIG_WRITE, brokered);
 	const allowRadio = parseBoolean(env.HA_ALLOW_RADIO, brokered);
 	const allowCode = parseBoolean(env.HA_ALLOW_CODE, brokered);
+	const allowAiTools = parseBoolean(env.HA_ALLOW_AI_TOOLS, brokered);
 	const instances = buildInstanceRegistry(
 		parsedInstances,
 		vomehomeInstanceId,
@@ -387,7 +395,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 			denyDomains: parseDomainList(env.HA_DENY_DOMAINS, brokered ? "" : DEFAULT_DENY_DOMAINS),
 			allowDomains: parseDomainList(env.HA_ALLOW_DOMAINS, ""),
 			allowRadio,
-			allowCode
+			allowCode,
+			allowAiTools
 		},
 		// One route to ESPHome: the VomeHome relay. There is nothing to configure
 		// and nothing to enable separately — if HA is brokered, ESPHome is too.

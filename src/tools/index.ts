@@ -40,6 +40,7 @@ import { registerEnergyTools } from "./energy.js";
 import { registerStatisticsTools } from "./statistics.js";
 import { registerPeopleTools } from "./people.js";
 import { registerWsCommandTools } from "./wsCommands.js";
+import { registerAiTools } from "./aiTools.js";
 import { registerSceneTools } from "./scenes.js";
 import { registerDashboardResourceTools } from "./dashboardResources.js";
 import { registerBlueprintTools } from "./blueprints.js";
@@ -103,6 +104,7 @@ export function registerAllTools(rawServer: McpServer, ctx: ToolContext): void {
 	registerStatisticsTools(server, ctx);
 	registerPeopleTools(server, ctx);
 	registerWsCommandTools(server, ctx);
+	registerAiTools(server, ctx);
 	registerSceneTools(server, ctx);
 	registerDashboardResourceTools(server, ctx);
 	registerBlueprintTools(server, ctx);

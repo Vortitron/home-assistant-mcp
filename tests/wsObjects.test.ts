@@ -140,6 +140,42 @@ describe("ha_ws_command", () => {
 		expect(sendWsCommand).toHaveBeenCalledWith({ type: "zone/create", name: "Gym", latitude: 1, longitude: 2 });
 		expect(body.scope).toBe("write");
 	});
+
+	it("does not show the backup key or a webhook address, and says so", async () => {
+		const reply = {
+			config: {
+				agents: {},
+				create_backup: { agent_ids: ["hassio.local"], password: "AAAA-BBBB", name: null },
+				cloudhook_url: "https://hooks.example/abc"
+			}
+		};
+		const server = harness({ rest: { sendWsCommand: vi.fn(async () => reply) } });
+		const result = await server.call("ha_ws_command", { type: "backup/config/info" });
+		expect(textOf(result)).not.toMatch(/AAAA-BBBB|hooks\.example/);
+		const body = jsonOf(result);
+		expect(body.result.config.create_backup).toEqual({ agent_ids: ["hassio.local"], password: "[redacted]", name: null });
+		expect(body.redacted).toEqual(["config.create_backup.password", "config.cloudhook_url"]);
+	});
+
+	it("refuses to save the marker where the password was", async () => {
+		const sendWsCommand = vi.fn();
+		const server = harness({ env: WRITE, rest: { sendWsCommand } });
+		const result = await server.call("ha_ws_command", {
+			type: "backup/config/update",
+			fields: { create_backup: { password: "[redacted]" } }
+		});
+		expect(result.isError).toBe(true);
+		expect(textOf(result)).toMatch(/hidden from an earlier reply/);
+		expect(sendWsCommand).not.toHaveBeenCalled();
+	});
+
+	it("leaves a dashboard whole, as it is read to be saved back", async () => {
+		const config = { views: [{ cards: [{ type: "custom:x", token: "abc" }] }] };
+		const server = harness({ rest: { sendWsCommand: vi.fn(async () => config) } });
+		const body = jsonOf(await server.call("ha_ws_command", { type: "lovelace/config" }));
+		expect(body.result).toEqual(config);
+		expect(body.redacted).toBeUndefined();
+	});
 });
 
 describe("ha_list_ws_commands", () => {

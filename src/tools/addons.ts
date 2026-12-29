@@ -1,3 +1,4 @@
+import { REDACTED, carriesRedaction, redactSecrets } from "../ha/redact.js";
 import { codeWsDecision } from "../ha/wsPolicy.js";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -91,40 +92,7 @@ export function unwrap(result: unknown): unknown {
 // stay, and an empty value stays empty, so "is it set?" can still be answered.
 // Programs that need a login get one through ha_provision_service_login,
 // which never returns it either.
-export const REDACTED = "[redacted]";
-const SECRET_KEY =
-	/(?:password|passwd|passphrase|^pass$|secret|token|psk|apikey|privatekey|secretkey|accesskey|encryptionkey|credentials?)$/;
-
-function isSecretKey(key: string): boolean {
-	return SECRET_KEY.test(key.toLowerCase().replace(/[^a-z0-9]/g, ""));
-}
-
-export function redactSecrets(value: unknown): { value: unknown; redacted: string[] } {
-	const found: string[] = [];
-	const walk = (node: unknown, at: string, secret: boolean): unknown => {
-		if (Array.isArray(node)) return node.map((item, i) => walk(item, `${at}[${i}]`, secret));
-		if (node && typeof node === "object") {
-			return Object.fromEntries(
-				Object.entries(node).map(([key, child]) => [key, walk(child, at ? `${at}.${key}` : key, isSecretKey(key))])
-			);
-		}
-		if (secret && (typeof node === "number" || (typeof node === "string" && node !== ""))) {
-			found.push(at);
-			return REDACTED;
-		}
-		return node;
-	};
-	return { value: walk(value, "", false), redacted: found };
-}
-
-// A redacted reply sent back as a write (read an add-on's options, change one,
-// POST them) would set every password to the marker.
-function carriesRedaction(value: unknown): boolean {
-	if (value === REDACTED) return true;
-	if (Array.isArray(value)) return value.some(carriesRedaction);
-	if (value && typeof value === "object") return Object.values(value).some(carriesRedaction);
-	return false;
-}
+export { REDACTED, redactSecrets } from "../ha/redact.js";
 
 // Supervisor answers a repo re-add with "already in the store", not
 // "already exists" — the two guards used to only catch the latter, so a

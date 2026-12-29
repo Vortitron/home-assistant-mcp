@@ -1,3 +1,4 @@
+import { REDACTED, carriesRedaction, redactReply } from "../ha/redact.js";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
@@ -79,7 +80,8 @@ export function registerWsCommandTools(server: McpServer, ctx: ToolContext): voi
 				"every key. A refusal says which tick to change. Services are not sent this way: use " +
 				"ha_call_service. Through Vome it reaches the home over its relay with no port open, and " +
 				"every command is in the home's audit log. A direct connection " +
-				"applies the same rules with HA_ALLOW_WRITE / HA_ALLOW_CONFIG_WRITE / HA_DENY_DOMAINS.",
+				"applies the same rules with HA_ALLOW_WRITE / HA_ALLOW_CONFIG_WRITE / HA_DENY_DOMAINS. " +
+				"Passwords, tokens and keys in a reply are shown as \"[redacted]\".",
 			inputSchema: {
 				type: z.string().describe("Command type, e.g. 'config/floor_registry/list' or 'zone/create'."),
 				fields: z
@@ -99,8 +101,19 @@ export function registerWsCommandTools(server: McpServer, ctx: ToolContext): voi
 				if (!decision.allowed) {
 					return errorResult(`Refused: ${decision.reason}`);
 				}
-				const result = await ctx.rest.sendWsCommand(command);
-				return jsonResult({ type, scope: decision.scope, result });
+				if (decision.scope === "write" && carriesRedaction(command)) {
+					return errorResult(
+						`This would save "${REDACTED}" in place of a password or key that was hidden from an earlier reply. ` +
+							"Leave that field out, or send the real value."
+					);
+				}
+				const { value, redacted } = redactReply(type, await ctx.rest.sendWsCommand(command));
+				return jsonResult({
+					type,
+					scope: decision.scope,
+					result: value,
+					...(redacted.length ? { redacted, note: "Passwords, tokens and keys are not shown." } : {})
+				});
 			})
 	);
 

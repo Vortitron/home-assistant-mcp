@@ -44,6 +44,16 @@ export type Known = { instance: string | null; config: AutomationConfig }
 /** Work the poller owes the pane: fetch a config by name, fetch the latest run. */
 export type Pending = { automation?: string; run?: boolean; server?: string; list?: boolean }
 
+/**
+ * One change planned by clicking, not made yet: `parent` is the list it is in, as a trace path
+ * (`action/1/then`), and `index` its place there once the edits before it are made.
+ */
+export type Edit = { parent: string; index: number; text: string } & (
+  | { kind: 'move'; to: number }
+  | { kind: 'remove' }
+  | { kind: 'enable'; enabled: boolean }
+)
+
 /** The home's automations, fetched for the picker. */
 export type Choices = { server: string; automations: { id: string; alias: string; isOn: boolean }[] }
 
@@ -88,6 +98,10 @@ declare module 'claude-code' {
       sibling: boolean
       /** The picker's list, while it is open. */
       choices: Choices | null
+      /** The row clicked, by its path in the automation as drawn. */
+      picked: string | null
+      /** Changes planned by clicking, in order; the pane draws the automation with them made. */
+      edits: Edit[]
       /** Whether the bulb strip plays; kept across sessions in $.store as well. */
       fxOn: boolean
     }

@@ -193,6 +193,18 @@ function walk(config: AutomationConfig, run: RunView | null): Row[] {
   const conditions = list(config.conditions ?? config.condition)
   const actions = list(config.actions ?? config.action)
 
+  // Made from a blueprint: its triggers and steps are in the blueprint, and all that is here is
+  // what was filled in. "No triggers" would be wrong.
+  if (isObj(config.use_blueprint)) {
+    const { path, input } = config.use_blueprint
+    rows.push(section('From a blueprint', 'blueprint'))
+    rows.push({ ...empty('blueprint/-', compact(path, 80)), tone: 'plain' })
+    for (const [name, value] of Object.entries(isObj(input) ? input : {})) {
+      rows.push({ ...empty(`blueprint/${name}/-`, `${name}: ${compact(value, 160)}`), tone: 'plain' })
+    }
+    return rows
+  }
+
   rows.push(section('When', 'trigger'))
   triggers.forEach((trigger, i) => rows.push(leaf(`trigger/${i}`, 1, trigger, describeTrigger(trigger), trace)))
   if (triggers.length === 0) rows.push(empty('trigger/-', 'no triggers'))

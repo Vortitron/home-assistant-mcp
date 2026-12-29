@@ -5,13 +5,27 @@
 // triggers, conditions, actions. After a save it marks what changed and
 // watches for the next run, then marks which steps that run took and where it
 // stopped. Its own calls to Home Assistant are reads only; it never writes to
-// a home. On the terminal a dot-matrix interstitial acts out what just
+// a home: a click on a step plans a change on a copy, or puts a question, as a
+// prompt in the box for the person to send. On the terminal a dot-matrix interstitial acts out what just
 // happened (a light switched, a save, a run that stopped); b turns it off.
 
-import type { ElementTable, EngineInterface, Register } from 'claude-code'
+import type { ElementTable, EngineInterface, Register, RenderSurface } from 'claude-code'
 
-import type { AutomationConfig, AutomationView, Flash, Interstitial, Lamp, Pending, RunView, Watch } from '../types'
+import type { AutomationConfig, AutomationView, Edit, Flash, Interstitial, Lamp, Pending, RunView, Watch } from '../types'
 import { frame, FX_ROWS, SCENE_MS, swim, SWIM_ROWS } from './bulbs'
+import {
+  addEdit,
+  addPrompt,
+  applyEdits,
+  changePrompt,
+  describeEdit,
+  editPrompt,
+  siblingCount,
+  splitPath,
+  stepQuestion,
+  trialPrompt,
+  whyNotPrompt,
+} from './edits'
 import { buildRows, compact, countChanges, describePath, isObj, parseReply, parseRun, parseStamp } from './flow'
 import type { Row, Tone } from './flow'
 
@@ -59,6 +73,8 @@ const building = { plugin: 'vome-automation', key: 'building' } as const
 const blocked = { plugin: 'vome-automation', key: 'blocked' } as const
 const servers = { plugin: 'vome-automation', key: 'servers' } as const
 const choices = { plugin: 'vome-automation', key: 'choices' } as const
+const picked = { plugin: 'vome-automation', key: 'picked' } as const
+const edits = { plugin: 'vome-automation', key: 'edits' } as const
 
 /** Where someone with no Home Assistant connected yet goes next. */
 const VOME_TOKENS_URL = 'https://vome.io/account/api-tokens'
@@ -459,7 +475,62 @@ export const register: Register = on => {
     }
 
     const isRunBeforeSave = latest !== null && current.savedAt !== null && toMs(latest.started) < toMs(current.savedAt)
-    const rows = buildRows(current.config, isRunBeforeSave ? null : latest, current.prev)
+    // Changes planned by clicking are drawn as made, against the automation as it is. The run's
+    // marks go by position, so they would land on the wrong steps: they are back once it's saved.
+    const planned = (await $.state.get(edits)).value ?? []
+    const isPlanning = planned.length > 0
+    const draft = isPlanning ? applyEdits(current.config, planned) : current.config
+    const rows = isPlanning
+      ? buildRows(draft, null, current.config)
+      : buildRows(current.config, isRunBeforeSave ? null : latest, current.prev)
+    const chosen = (await $.state.get(picked)).value ?? null
+    const subject = { id: current.id, alias: current.alias, home: current.home }
+    const plan = async (edit: Edit, next: string | null) => {
+      await $.state.set(edits, addEdit(planned, edit))
+      await $.state.set(picked, next)
+    }
+    /** What can be asked or planned about the row clicked, drawn right under it. */
+    const actionsFor = (row: Row) => {
+      const ask = (key: string, label: string, text: string) => (
+        <Button key={key} onPress={press => fillPrompt($, text, press.surface)}>
+          {label}
+        </Button>
+      )
+      if (row.isSection) return ask('add', 'Add one here…', addPrompt(subject, row))
+      const place = splitPath(row.path)
+      if (!place) {
+        return ask('add', 'Add a step here…', addPrompt(subject, row))
+      }
+      const { parent, index } = place
+      const count = siblingCount(draft, row.path)
+      const question = stepQuestion(subject, row, isPlanning || isRunBeforeSave ? null : (latest?.runId ?? null))
+      const isOff = row.tone === 'disabled'
+      // The options of a choose have no switch of their own.
+      const canSwitch = !/\/choose$/.test(parent)
+      return [
+        index > 0 ? (
+          <Button key="up" onPress={() => plan({ kind: 'move', parent, index, to: index - 1, text: row.text }, `${parent}/${index - 1}`)}>
+            ↑ Up
+          </Button>
+        ) : null,
+        index < count - 1 ? (
+          <Button key="down" onPress={() => plan({ kind: 'move', parent, index, to: index + 1, text: row.text }, `${parent}/${index + 1}`)}>
+            ↓ Down
+          </Button>
+        ) : null,
+        canSwitch ? (
+          <Button key="enable" onPress={() => plan({ kind: 'enable', parent, index, enabled: isOff, text: row.text }, row.path)}>
+            {isOff ? 'Switch on' : 'Switch off'}
+          </Button>
+        ) : null,
+        <Button key="remove" onPress={() => plan({ kind: 'remove', parent, index, text: row.text }, null)}>
+          Remove
+        </Button>,
+        // Their places are of the automation as planned, so asked for only once nothing is.
+        isPlanning ? null : ask('change', 'Change…', changePrompt(subject, row)),
+        isPlanning ? null : ask('question', question.label, question.text),
+      ]
+    }
     const changes = countChanges(rows)
     const mode = typeof current.config.mode === 'string' ? current.config.mode : 'single'
     const url = current.instance ? urls[current.instance] : undefined
@@ -514,10 +585,71 @@ export const register: Register = on => {
         )}
 
         <Box flexDirection="column" marginTop={1}>
-          {rows.map(row => drawRow(Text, row, litPaths.has(row.path) ? litColour : undefined))}
+          {rows.map(row => {
+            const isChosen = row.path === chosen && row.change !== '-'
+            const words = drawRow(Text, row, litPaths.has(row.path) ? litColour : undefined, e.props.bodyColumns)
+            // Not steps of the automation as drawn: a removed one, and "no triggers".
+            if (row.change === '-' || row.path === '#removed' || row.path === '#blueprint' || row.path.endsWith('/-')) return words
+            return (
+              <Box key={`at/${row.path}`} flexDirection="column">
+                <Button key={`row/${row.path}`} plain onPress={() => $.state.set(picked, isChosen ? null : row.path)}>
+                  {words}
+                </Button>
+                {isChosen ? (
+                  <Box flexDirection="row" flexWrap="wrap" gap={1} marginLeft={2 + row.depth * 2}>
+                    {actionsFor(row)}
+                  </Box>
+                ) : null}
+              </Box>
+            )
+          })}
         </Box>
 
-        <Box flexDirection="row" gap={2} marginTop={1}>
+        {isPlanning ? (
+          <Box flexDirection="column" marginTop={1}>
+            <Text bold>Planned, not saved</Text>
+            {planned.map((edit, i) => (
+              <Text key={`plan/${i}`} wrap="wrap">
+                {`${i + 1}. ${describeEdit(edit)}`}
+              </Text>
+            ))}
+            <Box flexDirection="row" flexWrap="wrap" gap={2}>
+              <Button key="ask-plan" variant="primary" onPress={press => fillPrompt($, editPrompt(subject, planned), press.surface)}>
+                Put in the prompt
+              </Button>
+              <Button
+                key="undo-plan"
+                onPress={async () => {
+                  await $.state.set(edits, planned.slice(0, -1))
+                  await $.state.set(picked, null)
+                }}
+              >
+                Undo last
+              </Button>
+              <Button
+                key="clear-plan"
+                dimColor
+                onPress={async () => {
+                  await $.state.set(edits, [])
+                  await $.state.set(picked, null)
+                }}
+              >
+                Clear
+              </Button>
+            </Box>
+          </Box>
+        ) : (
+          <Box flexDirection="row" flexWrap="wrap" gap={2} marginTop={1}>
+            <Button key="why-not" onPress={press => fillPrompt($, whyNotPrompt(subject), press.surface)}>
+              Why didn't it run?
+            </Button>
+            <Button key="trial" onPress={press => fillPrompt($, trialPrompt(subject), press.surface)}>
+              What would it do now?
+            </Button>
+          </Box>
+        )}
+
+        <Box flexDirection="row" flexWrap="wrap" gap={2} marginTop={1}>
           <Button key="refresh" hotkey="r" onPress={() => $.state.set(pending, { automation: current.id, run: true })}>
             Refresh
           </Button>
@@ -561,6 +693,7 @@ export const register: Register = on => {
           {url ? <Link href={`${url}/config/automation/edit/${encodeURIComponent(current.id)}`}>Open in Home Assistant</Link> : null}
         </Box>
         <Text dimColor>● ran  ✗ false or error  ○ not reached  + added  ~ changed  − removed</Text>
+        <Text dimColor>Click a line to ask about it, move it or change it.</Text>
         {picker}
         {siblingHint}
       </Box>
@@ -570,7 +703,7 @@ export const register: Register = on => {
 
 // ---------------------------------------------------------------- drawing
 
-function drawRow(T: ElementTable['Text'], row: Row, highlight: string | undefined) {
+function drawRow(T: ElementTable['Text'], row: Row, highlight: string | undefined, columns: number) {
   if (row.isSection) {
     return (
       <T bold color="suggestion">
@@ -579,15 +712,19 @@ function drawRow(T: ElementTable['Text'], row: Row, highlight: string | undefine
     )
   }
   const isStruck = row.change === '-' || row.tone === 'disabled'
+  // A button's words wrap where a line of text would be cut, and a wrapped row reads as two.
+  const room = Math.max(20, columns - 6 - row.depth * 2)
+  const text = compact(row.text, room)
+  const note = room - text.length > 8 ? compact(row.note, room - text.length - 2) : ''
   return (
     <T wrap="truncate-end" backgroundColor={highlight}>
       <T color={changeColour(row.change)}>{row.change === '-' ? '−' : row.change ?? ' '}</T>
       {'  '.repeat(row.depth)}
       <T color={toneColour(row.tone)}>{toneGlyph(row.tone)} </T>
       <T dimColor={row.tone === 'skipped' || row.tone === 'disabled'} strikethrough={isStruck}>
-        {row.text}
+        {text}
       </T>
-      {row.note ? <T dimColor>{`  ${row.note}`}</T> : null}
+      {note ? <T dimColor>{`  ${note}`}</T> : null}
     </T>
   )
 }
@@ -705,6 +842,11 @@ async function show(
         instance: stamp.instance,
         home: stamp.home,
       }
+  // Planned against what was on show: another automation, or this one changed, is another plan.
+  if (!current || current.id !== id || current.instance !== stamp.instance || JSON.stringify(current.config) !== JSON.stringify(config)) {
+    await $.state.set(edits, [])
+    await $.state.set(picked, null)
+  }
   await $.state.set(view, next)
   await $.state.set(note, null)
   await $.state.set(choices, null)
@@ -729,6 +871,17 @@ async function baseline($: EngineInterface, server: string, id: string): Promise
   if (reply.body && isObj(reply.body.config)) return { instance: reply.stamp.instance, config: reply.body.config }
   // Not found: a new automation, so everything in it is added.
   return reply.isError ? { instance: reply.stamp.instance, config: {} } : null
+}
+
+/** Puts `text` in the prompt box after what is typed there already; the person sends it. */
+async function fillPrompt($: EngineInterface, text: string, surface: RenderSurface) {
+  const typed = (await $.prompt.read()).text
+  const filled = await $.prompt.fill(typed.trim() ? { text: `\n${text}`, mode: 'append' } : { text, mode: 'replace' })
+  if (filled.isFilled) return
+  // An app that was asked and did not answer may still have taken it.
+  if (filled.refusal === 'unanswered') return
+  await $.ui.copy({ text, surface })
+  $.ui.toast('Copied: paste it into the prompt.')
 }
 
 async function openPane($: EngineInterface) {

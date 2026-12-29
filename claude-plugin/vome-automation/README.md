@@ -51,6 +51,16 @@ time; it shows the exact lines and where they go.
   (or errored) or ○ not reached, so "why didn't it fire?" is answered at a
   glance. Whenever Claude reads, refreshes or saves an automation, the pane
   watches for its runs for the next 30 minutes and tells you when one happens.
+- **Click a line to ask about it or change it.** Under the line you clicked:
+  move it up or down, switch it off, remove it, or ask why the last run did not
+  reach it or why it was false. Moves and removals are tried on a copy, which
+  the pane draws as it would look, with a numbered list of what you planned.
+  **Put in the prompt** writes the request in Claude's prompt box. Nothing is
+  sent or saved until you press Enter there, so you can add to it first.
+- **"Why didn't it run?" and "What would it do now?"** The first asks Claude to
+  compare the triggers with what really happened. The second goes through the
+  conditions and steps against the current states, without running anything.
+- **Automations made from a blueprint** show the blueprint and what was filled in.
 - **A car-stereo dot-matrix display.** When something happens, it is acted
   out for a few seconds: a bulb glides in and lights when a run turns a light
   on, a fan spins up, a blind opens, a lock snaps shut. A condition that
@@ -93,9 +103,9 @@ Check it's connected with `/mcp`; the pane picks it up by itself.
   The server can have any name; the pane follows our tools whatever it is
   called. Other Home Assistant MCP servers are not supported; their tools and
   replies differ.
-- **Claude Code 2.1.287 or newer, in a terminal.** The pane is drawn in the
-  terminal. The VS Code and Cursor extensions don't show plugin panes yet, so
-  run `claude` in a terminal there.
+- **Claude Code 2.1.287 or newer,** in a terminal or in a recent version of the
+  VS Code extension. If your editor's extension doesn't show the pane, update it
+  or run `claude` in a terminal there. The dot-matrix display is terminal only.
 - **Plugins of function hooks enabled for you.** Panes like this one are an
   early-access Claude Code feature, being rolled out gradually. If yours
   doesn't have it yet, the plugin installs but doesn't load; nothing else
@@ -188,9 +198,9 @@ The keys work while the pane has focus: click it, or press **ctrl+x** then **tab
 
 ## Troubleshooting
 
-- **No pane at all.** Check you're in a terminal, not the VS Code or Cursor
-  extension. `/automation` says where it is being drawn; "no surface is
-  attached to draw it" means an editor extension. If `/automation` is an
+- **No pane at all.** `/automation` says where it is being drawn; "no surface is
+  attached to draw it" means an editor extension too old to show panes: update
+  it, or run `claude` in a terminal. If `/automation` is an
   unknown command, the plugin didn't load: plugins of function hooks aren't
   enabled for you yet.
 - **"No run shown yet" and a line about the classifier.** See

@@ -75,7 +75,7 @@ export function registerNodeRedTools(server: McpServer, ctx: ToolContext): void 
 				"Add a new Node-RED flow (a new tab) with its nodes, leaving existing flows untouched. The 'flow' object should have a 'label' and a 'nodes' array (Node-RED node objects). Requires HA_ALLOW_WRITE=true and HA_ALLOW_CONFIG_WRITE=true. Safer than nodered_set_flows because it cannot disturb other tabs.",
 			inputSchema: {
 				flow: z
-					.record(z.unknown())
+					.record(z.string(), z.unknown())
 					.describe("Flow object: { label, nodes: [...], configs?: [...] }. The new tab id is returned.")
 			},
 			annotations: { readOnlyHint: false, openWorldHint: true }
@@ -100,7 +100,7 @@ export function registerNodeRedTools(server: McpServer, ctx: ToolContext): void 
 			inputSchema: {
 				id: z.string().describe("Flow (tab) id to update."),
 				flow: z
-					.record(z.unknown())
+					.record(z.string(), z.unknown())
 					.describe("Full flow object for this tab: { id, label, nodes: [...], configs?: [...] }.")
 			},
 			annotations: { readOnlyHint: false, openWorldHint: true }
@@ -146,7 +146,7 @@ export function registerNodeRedTools(server: McpServer, ctx: ToolContext): void 
 				"Replace the ENTIRE Node-RED flow configuration and deploy. This overwrites every tab — prefer nodered_create_flow / nodered_update_flow unless you really mean to rewrite everything. Pass the 'rev' from nodered_get_flows to avoid clobbering a concurrent change. deployment_type controls how Node-RED applies it ('full' restarts all flows; 'flows'/'nodes' restart only what changed; 'reload' re-reads from storage). Requires HA_ALLOW_WRITE=true and HA_ALLOW_CONFIG_WRITE=true.",
 			inputSchema: {
 				flows: z
-					.array(z.record(z.unknown()))
+					.array(z.record(z.string(), z.unknown()))
 					.describe("The complete flow config: an array of Node-RED node objects (tabs, nodes and config nodes)."),
 				rev: z
 					.string()

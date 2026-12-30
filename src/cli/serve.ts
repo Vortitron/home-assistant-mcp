@@ -31,7 +31,7 @@ import { createVomeHomeClient, VomeHomeError } from "../vomehome/client.js";
 import { NO_HOME_YET } from "../vomehome/instances.js";
 import { registerAllTools } from "../tools/index.js";
 import { registerGuidance, serverInstructions } from "../guidance/register.js";
-import { SERVER_NAME, SERVER_VERSION, setClientMode } from "../version.js";
+import { MAX_TOOL_INPUT_ELEMENTS, SERVER_NAME, SERVER_VERSION, setClientMode } from "../version.js";
 import { ToolUsage, withToolUsage } from "./toolUsage.js";
 import {
 	createInstanceMemory,
@@ -545,7 +545,8 @@ export async function startMcpHttpServer(args: ServeArgs, logger: Logger): Promi
 				instructions: serverInstructions({
 					noHomeYet: ctx.instances.sessionActiveId() === "" ? NO_HOME_YET : undefined,
 					ownerRules: ctx.rules?.text()
-				})
+				}),
+				maxToolInputElements: MAX_TOOL_INPUT_ELEMENTS
 			}
 		);
 		registerAllTools(withToolUsage(server, usage), ctx);

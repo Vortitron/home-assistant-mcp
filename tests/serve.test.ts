@@ -372,6 +372,20 @@ describe("MCP HTTP server", () => {
 			await client.close();
 		});
 
+		it("answers a huge list of bad values briefly, not with an error per value", async () => {
+			// zod keeps an issue for every bad item (GHSA-mrhx-c7xc-m3w5), so one
+			// request inside the body limit could use up the process's memory.
+			const client = await connectNew();
+			const outcome = await client
+				.callTool({ name: "ha_get_state", arguments: { entity_ids: Array(200_000).fill(0) } })
+				.then((result) => ({ refused: result.isError === true, text: textOf(result) }))
+				.catch((error: Error) => ({ refused: true, text: error.message }));
+			expect(outcome.refused).toBe(true);
+			expect(outcome.text).toContain("more than the maximum of 100000 elements");
+			expect(outcome.text.length).toBeLessThan(1_000);
+			await client.close();
+		});
+
 		it("still hands out the guides, which need no home", async () => {
 			const client = await connectNew();
 			expect(client.getInstructions()).toContain("ha_get_guide");

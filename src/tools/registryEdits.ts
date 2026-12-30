@@ -234,7 +234,7 @@ export function registerRegistryEditTools(server: McpServer, ctx: ToolContext): 
 					.optional()
 					.describe("'Show as', e.g. 'door' or 'window' for a binary_sensor, 'outlet' for a switch; null resets it."),
 				options: z
-					.record(z.unknown())
+					.record(z.string(), z.unknown())
 					.optional()
 					.describe("Keys merged into the entity's options, e.g. {display_precision: 1}; null removes a key."),
 				options_domain: z

@@ -36,3 +36,11 @@ export function setClientMode(mode: ClientMode): void {
 export function userAgent(): string {
 	return `${SERVER_NAME}/${SERVER_VERSION} (${clientMode})`;
 }
+
+/**
+ * The most array items and object members one tool call may carry. zod collects
+ * an error for every bad item, so without a ceiling a request inside the HTTP
+ * body limit could use up the process's memory. Dashboards and Node-RED flows
+ * are the biggest honest calls, at roughly 25 bytes an item.
+ */
+export const MAX_TOOL_INPUT_ELEMENTS = 100_000;

@@ -1,6 +1,6 @@
 {
 	"name": "@vortitron/home-assistant-mcp",
-	"version": "0.31.1",
+	"version": "0.31.2",
 	"mcpName": "io.github.Vortitron/home-assistant-mcp",
 	"description": "Model Context Protocol (MCP) server that lets coding agents (Cursor, VS Code, Claude) read and control Home Assistant, ESPHome and Node-RED: inspect entities, call services, render templates, debug logs, edit automations and deploy Node-RED flows.",
 	"type": "module",
@@ -66,12 +66,12 @@
 		"iot"
 	],
 	"dependencies": {
-		"@modelcontextprotocol/sdk": "^1.29.0",
+		"@modelcontextprotocol/sdk": "^1.32.1",
 		"dotenv": "^16.4.7",
 		"jpeg-js": "^0.4.4",
 		"pngjs": "^7.0.0",
 		"ws": "^8.18.0",
-		"zod": "^3.25.76"
+		"zod": "^4.6.7"
 	},
 	"devDependencies": {
 		"@eslint/js": "^9.34.0",

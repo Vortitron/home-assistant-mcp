@@ -9,7 +9,7 @@ import { registerAllTools } from "./tools/index.js";
 import { runDoctor } from "./cli/doctor.js";
 import { runTunnel } from "./cli/tunnel.js";
 import { runServe } from "./cli/serve.js";
-import { SERVER_NAME, SERVER_VERSION } from "./version.js";
+import { MAX_TOOL_INPUT_ELEMENTS, SERVER_NAME, SERVER_VERSION } from "./version.js";
 import { registerGuidance, serverInstructions } from "./guidance/register.js";
 
 async function main(): Promise<void> {
@@ -58,7 +58,7 @@ async function main(): Promise<void> {
 	await ctx.rules?.load();
 	const server = new McpServer(
 		{ name: SERVER_NAME, version: SERVER_VERSION },
-		{ instructions: serverInstructions({ ownerRules: ctx.rules?.text() }) }
+		{ instructions: serverInstructions({ ownerRules: ctx.rules?.text() }), maxToolInputElements: MAX_TOOL_INPUT_ELEMENTS }
 	);
 	registerAllTools(server, ctx);
 	registerGuidance(server);

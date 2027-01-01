@@ -2458,6 +2458,22 @@ describe("hacs", () => {
 			expect(seen.some((command) => String(command.type).startsWith("hacs/"))).toBe(false);
 		});
 
+		it.each([
+			["pending-restart", true, /Restart Home Assistant/],
+			["installed", false, /No restart needed/]
+		])("says whether a restart is needed from the row's status: %s", async (status, needed, next) => {
+			const sendCommand = vi.fn(async (command: Record<string, unknown>) =>
+				command.type === "marketplace/repositories/list" ? [{ ...ROW, installed: true, status }] : {}
+			);
+			const server = buildHarness({ env: WRITE, ws: { sendCommand } });
+
+			const body = jsonOf(await server.call("ha_hacs_download_repository", { repository: "me/repo" }));
+			expect(body.restart_required).toBe(needed);
+			expect(body.next).toMatch(next);
+			const listed = jsonOf(await server.call("ha_hacs_list_repositories", {}));
+			expect(listed.repositories[0].restart_required).toBe(needed ? true : undefined);
+		});
+
 		it("finds a repository without listing the whole catalogue: by id directly, by name one category at a time", async () => {
 			const seen: Array<Record<string, unknown>> = [];
 			const sendCommand = vi.fn(async (command: Record<string, unknown>) => {
@@ -4116,6 +4132,71 @@ describe("Energy dashboard tools", () => {
 		await server.call("ha_set_energy_prefs", { device_consumption: devices });
 		expect(sendCommand).toHaveBeenCalledWith({ type: "energy/save_prefs", device_consumption: devices });
 		expect(sendCommand).toHaveBeenLastCalledWith({ type: "energy/validate" });
+	});
+
+	// Home Assistant 2027.1 answers with both formats; these are its real shapes.
+	const NEW = {
+		sources: [{ resource: "electricity", type: "meter", stat_energy_from: "sensor.import_kwh" }],
+		devices: [{ resource: "heat", stat_consumption: "sensor.floor_heat" }],
+		fixed_costs: [{ id: "a", resource: "electricity", name: "Grid fee", number_amount: 250, period: "month" }]
+	};
+	const BOTH = {
+		...NEW,
+		fixed_costs: [{ ...NEW.fixed_costs[0], type: "grid" }],
+		energy_sources: [{ type: "grid", stat_energy_from: "sensor.import_kwh" }],
+		device_consumption: [],
+		device_consumption_water: [],
+		device_consumption_gas: [],
+		device_consumption_heat: [{ stat_consumption: "sensor.floor_heat" }]
+	};
+
+	it("shows a 2027.1 setup once, in the format to send back", async () => {
+		const sendCommand = vi.fn(async (command: Record<string, unknown>) =>
+			command.type === "energy/get_prefs"
+				? BOTH
+				: { sources: [[]], devices: [[]], fixed_costs: [[]], energy_sources: [[]], device_consumption: [] }
+		);
+		const body = jsonOf(await buildHarness({ ws: { sendCommand } }).call("ha_get_energy_prefs", {}));
+		expect(body.prefs).toEqual(NEW);
+		expect(body.validation).toEqual({ sources: [[]], devices: [[]], fixed_costs: [[]] });
+	});
+
+	it("saves heat and fixed costs, giving a new fixed cost an id and keeping an existing one's", async () => {
+		const sendCommand = vi.fn(async (_command: Record<string, unknown>) => BOTH);
+		const server = buildHarness({ env: WRITE, ws: { sendCommand } });
+		const fee = { resource: "electricity", name: "Bio grid fee", number_amount: 300, period: "month" };
+		const body = jsonOf(
+			await server.call("ha_set_energy_prefs", { devices: NEW.devices, fixed_costs: [NEW.fixed_costs[0], fee] })
+		);
+		const sent = sendCommand.mock.calls[0][0] as { devices: unknown; fixed_costs: Array<Record<string, unknown>> };
+		expect(Object.keys(sent).sort()).toEqual(["devices", "fixed_costs", "type"]);
+		expect(sent.devices).toEqual(NEW.devices);
+		expect(sent.fixed_costs[0]).toEqual(NEW.fixed_costs[0]);
+		expect(sent.fixed_costs[1]).toEqual({ ...fee, id: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+		expect(body.prefs).toEqual(NEW);
+	});
+
+	it("refuses the two formats in one save", async () => {
+		const sendCommand = vi.fn(async () => ({}));
+		const server = buildHarness({ env: WRITE, ws: { sendCommand } });
+		const result = await server.call("ha_set_energy_prefs", { sources: [], device_consumption: [] });
+		expect(result.isError).toBe(true);
+		expect(textOf(result)).toContain("device_consumption");
+		expect(sendCommand).not.toHaveBeenCalled();
+	});
+
+	it("says an older Home Assistant needs the old names, but leaves a bad entry's own error alone", async () => {
+		const save = async (message: string) => {
+			const sendCommand = vi.fn(async () => {
+				throw new Error(`WebSocket command failed: {"code":"invalid_format","message":"${message}"}`);
+			});
+			return textOf(await buildHarness({ env: WRITE, ws: { sendCommand } }).call("ha_set_energy_prefs", { sources: [{}] }));
+		};
+		// 2026.12's wording, and the one before it.
+		expect(await save("not a valid option at 'sources'. Got [{}]")).toContain("older than 2027.1");
+		expect(await save("extra keys not allowed @ data['sources']. Got None")).toContain("older than 2027.1");
+		expect(await save("not a valid option at 'sources[0].nonsense'. Got 1")).not.toContain("older than 2027.1");
+		expect(await save("extra keys not allowed @ data['sources'][0]['nonsense']")).not.toContain("older than 2027.1");
 	});
 });
 

@@ -77,7 +77,31 @@ export function summariseRepository(row: HacsRepositoryRow): Record<string, unkn
 		out.pending_update = String(installedVersion) !== String(availableVersion);
 	}
 	if (typeof raw.custom === "boolean") out.custom = raw.custom;
+	if (restartPending(row)) out.restart_required = true;
 	return out;
+}
+
+/**
+ * Whether the store itself says this repository waits for a restart. Both
+ * stores put it in the row's status. That is the one sign every version gives:
+ * the Marketplace also raised a repair until Home Assistant 2027.1, which
+ * replaced it with a notice on the Settings page that only a subscription to
+ * `subscribe_system_state` can read.
+ */
+function restartPending(row: HacsRepositoryRow): boolean {
+	return row.status === "pending-restart";
+}
+
+function afterInstall(store: Store, row: HacsRepositoryRow): string {
+	if (restartPending(row)) {
+		return (
+			"Restart Home Assistant before using it: the files are in place, but the new code only loads then. " +
+			"A restart interrupts the home, so ask first."
+		);
+	}
+	return store === "marketplace"
+		? "No restart needed: a new integration can be set up straight away."
+		: "If this is a new integration, restart Home Assistant before setting it up.";
 }
 
 type Store = "marketplace" | "hacs";
@@ -399,7 +423,8 @@ export function registerHacsTools(server: McpServer, ctx: ToolContext): void {
 				"directory. Accepts either the repository id (from ha_hacs_list_repositories or " +
 				"ha_hacs_add_repository) or its 'owner/repo' full name. With HACS a newly installed " +
 				"integration needs a Home Assistant restart before it can be set up; the Marketplace " +
-				"loads a first install without one (it raises a repair when a restart is needed). " +
+				"loads a first install without one, but an update to code already running needs it. " +
+				"restart_required in the answer says which. " +
 				"The Marketplace refuses until the admin has accepted its warning in Settings → " +
 				"Marketplace, and won't replace a built-in integration from here. Requires ha:config. Through Vome it also needs the key's \"Install third-party code\" tick (ha:code), off by default: this puts someone else's code into the home, where it runs with more than any key has. The owner turns it on at vome.io (Account → API tokens); locally HA_ALLOW_CODE.",
 			inputSchema: {
@@ -427,16 +452,13 @@ export function registerHacsTools(server: McpServer, ctx: ToolContext): void {
 					params.version = version;
 				}
 				await store.send("install", params);
-				const after = await resolveRepository(store, row.id);
+				const after = (await resolveRepository(store, row.id)) ?? row;
 				return jsonResult({
 					installed: true,
 					store: store.store,
-					repository: after ?? row,
-					next:
-						store.store === "marketplace"
-							? "A new integration can be set up straight away; if Home Assistant raised a " +
-								"'restart required' repair, restart first."
-							: "If this is a new integration, restart Home Assistant before setting it up."
+					repository: after,
+					restart_required: restartPending(after),
+					next: afterInstall(store.store, after)
 				});
 			})
 	);

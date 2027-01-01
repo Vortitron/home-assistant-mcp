@@ -99,7 +99,7 @@ settings gives an AI app on Home Assistant's own server those tools too.
 | `ha_view_snapshot` | Everything a dashboard view shows in one call: states, rendered templates, history in few points, camera frames. For dashboard clients. |
 | `ha_watch_states` | Wait for state changes instead of polling: the home's Vome component sends them as they happen (through VomeHome). Where no component is connected (a hosted home without the Vome add-on, a direct connection) it reads the states every ~3 s for the same wait and answers in the same shape with `mode: "polling"`; a 401/403 is never papered over. |
 | `ha_get_logbook` | Human-readable logbook entries, filtered by `entity_id`, `contains` (message, name or entity_id), `name` (e.g. `Vome`) and `domain`. At most `limit` (default 500) come back, the newest, with `count_before_limit`, `truncated` and `older_entries_end_time` to read further back. A window longer than a day is read a day at a time, newest first, stopping as soon as `limit` entries match (at most 31 days per call), so Home Assistant is never asked for more than 24 hours at once. |
-| `ha_get_energy_prefs` | The Energy dashboard's setup (grid, solar, battery, gas, water, tracked devices) with the dashboard's own validation. |
+| `ha_get_energy_prefs` | The Energy dashboard's setup (grid, solar, battery, gas, water, heat, tracked devices, fixed costs) with the dashboard's own validation. |
 | `ha_list_traces` | Recent automation/script runs and how each one stopped. |
 | `ha_get_trace` | Step-by-step detail for one run, with `failed_at` naming the blocking step. |
 | `ha_list_scenes` / `ha_get_scene` | Scenes with their id in `scenes.yaml`, whether the scene editor can change them, how many entities each sets and when it was last turned on; one scene's config with every state it sets. |
@@ -154,7 +154,7 @@ settings gives an AI app on Home Assistant's own server those tools too.
 | `ha_set_floor` / `ha_delete_floor` | Create or change a floor; `ha_list_areas` lists floors with the areas (needs `HA_ALLOW_CONFIG_WRITE`). |
 | `ha_update_device` | Rename a device, move it to an area, disable it, or set, add or remove its labels (needs `HA_ALLOW_CONFIG_WRITE`). |
 | `ha_expose_entities` | List or change what Assist, Alexa and Google Assistant can see and control; listing needs only read (changing needs `HA_ALLOW_CONFIG_WRITE`). |
-| `ha_set_energy_prefs` | Change the Energy dashboard's setup; each list passed replaces that list whole, then it is validated (needs `HA_ALLOW_CONFIG_WRITE`). |
+| `ha_set_energy_prefs` | Change the Energy dashboard's setup; each list passed replaces that list whole, then it is validated. Heat and fixed costs need Home Assistant 2027.1 (needs `HA_ALLOW_CONFIG_WRITE`). |
 | `ha_get_statistics` | Read long-term statistics (what the Energy dashboard draws) per 5 minutes to month; `largest_changes` lists the biggest buckets, like the Outliers button. |
 | `ha_adjust_statistic` | Correct one 5-minute bucket of a statistic, by new value or by adjustment, as Developer Tools → Statistics does (needs `HA_ALLOW_CONFIG_WRITE`). |
 | `ha_remove_entity` | Remove an orphaned registry entry (needs `HA_ALLOW_CONFIG_WRITE`). |
@@ -369,8 +369,8 @@ over the store's WebSocket commands, the same way as the Supervisor tools
 above. Adding a repository only registers it; call
 `ha_hacs_download_repository` afterwards to install it. With HACS, restart
 Home Assistant before setting up a new integration; the Marketplace loads a
-first install straight away and raises a repair when an update needs a
-restart. Nothing installs through the Marketplace until an admin has accepted
+first install straight away, and needs a restart after an update to code that is
+already running. `restart_required` in the answer says which. Nothing installs through the Marketplace until an admin has accepted
 its warning in Settings → Marketplace, and there is deliberately no tool for
 that.
 

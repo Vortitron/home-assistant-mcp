@@ -440,6 +440,34 @@ Typical developer flow: `vomehome_create_instance` → wait until running → `h
 
 ---
 
+## Compact mode
+
+The full tool list is about 190 tools, around 60,000 tokens of definitions. A
+client that loads tools on demand (Claude Code does) hardly notices. One that
+sends the whole list with every request pays for it every time, and a small
+local model may not fit it at all. For those, ask for the compact list, about
+500 tokens:
+
+- **Hosted:** `https://vome.io/mcp?tools=compact` (with a pin:
+  `?instance=rly-house&tools=compact`).
+- **A copy you run:** `MCP_TOOLS=compact`.
+
+The client then sees three tools:
+
+| Tool | What it does |
+| --- | --- |
+| `ha_find_tools` | Finds the tool for a task ("edit automation", "sensor history") and returns its description and arguments, typically about 1,000 tokens. With no query, every name. |
+| `ha_use_read_tool` | Runs a tool that only reads. Refuses any other, so it is safe to always allow. |
+| `ha_use_change_tool` | Runs a tool that controls, edits or deletes something. Keep your client asking about this one. |
+
+Every tool is still there and behaves the same, with the same permissions on
+your key. An argument the tool does not have is refused rather than ignored.
+The cost is a search before the first use of each tool, so leave this off where
+the client already loads tools on demand. The Claude Code panes call tools by
+their own names and need the full list.
+
+---
+
 ## Guidance
 
 An agent builds better automations when it has read how first. This server
@@ -495,6 +523,15 @@ names entities.
 
 Several rules port the logic of homeassistant-ai/ha-mcp's
 `best_practice_checker.py` (MIT); see [NOTICE](NOTICE).
+
+### Checking that nothing changed since you read it
+
+A save replaces the whole automation, script, scene or dashboard. If you and
+somebody else may be editing the same one, pass the `revision` from
+`ha_get_automation`, `ha_get_script`, `ha_get_scene` or `ha_get_dashboard` back
+as `if_revision` on the save, and it is refused if the config has changed in
+between. It is optional and costs one extra read only when used. A change that
+lands in the moment between that read and the save can still be lost.
 
 ### Where the guides live
 
@@ -621,6 +658,7 @@ config.
 | `HA_ALLOW_RADIO` | off (direct) / permissive (brokered) | Local guard for changing Zigbee, Z-Wave, Matter and Thread networks (pairing, removing devices, Z-Wave parameters). Needs `HA_ALLOW_CONFIG_WRITE` too. In brokered mode the API key's "Change Zigbee, Z-Wave, Matter and Thread networks" tick decides, server-side; `false` only adds a local block. |
 | `HA_ALLOW_CODE` | off (direct) / permissive (brokered) | Local guard for installing third-party code: custom cards' JavaScript (dashboard resources), Marketplace and HACS downloads, add-ons and add-on stores. Needs `HA_ALLOW_CONFIG_WRITE` too. In brokered mode the API key's "Install third-party code" tick decides, server-side. Vome's own add-on needs no tick. |
 | `HA_ALLOW_AI_TOOLS` | off (direct) / permissive (brokered) | Local guard for running the AI tools other integrations offer (`ha_call_ai_tool`). They act inside Home Assistant, past the other limits here. Needs `HA_ALLOW_CONFIG_WRITE` too. In brokered mode the API key's "Use other integrations' AI tools" tick decides, server-side. |
+| `MCP_TOOLS` | _(full list)_ | `compact` lists three tools instead of about 190. See [Compact mode](#compact-mode). |
 | `HA_AI_RULES` | _(empty)_ | Your own rules for the AI, in plain words, for a direct connection. Through Vome, write them on vome.io instead. See [Your rules for the AI](#your-rules-for-the-ai). |
 | `NODERED_URL` | _(disabled)_ | Node-RED editor/admin base URL, e.g. `http://homeassistant.local:1880`. Enables the `nodered_*` tools. |
 | `NODERED_TOKEN` | — | Bearer token if Node-RED `adminAuth` is enabled. |
@@ -905,6 +943,9 @@ always start on a particular home, pin it in the URL:
 { "mcpServers": { "vome": { "type": "http", "url": "https://vome.io/mcp?instance=rly-house",
 	"headers": { "Authorization": "Bearer vh_your-account-token" } } } }
 ```
+
+To send your client three tools instead of the full list, add `tools=compact`:
+see [Compact mode](#compact-mode).
 
 The pin is where sessions start, not a lock: `vomehome_use_instance` still
 switches. It only counts while your token can reach that instance.

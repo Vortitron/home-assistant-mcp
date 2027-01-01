@@ -1739,8 +1739,13 @@
 			"note": "browser sign-in at vome.io/mcp since 0.27.0"
 		},
 		"tool_search_catalog": {
-			"status": "gap",
-			"note": "they serve a small search-based catalogue for small-context and local models; we always list ~140 tools"
+			"status": "covered",
+			"ours": [
+				"ha_find_tools",
+				"ha_use_read_tool",
+				"ha_use_change_tool"
+			],
+			"note": "opt-in compact mode (?tools=compact, MCP_TOOLS=compact): about 500 tokens in place of about 60,000 for 191 tools; reading and changing are separate so a client can allow one"
 		},
 		"skills_as_resources": {
 			"status": "covered",

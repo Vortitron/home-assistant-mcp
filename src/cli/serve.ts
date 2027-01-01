@@ -29,7 +29,7 @@ import type { Logger, LogLevel } from "../logger.js";
 import { createToolContext } from "../context.js";
 import { createVomeHomeClient, VomeHomeError } from "../vomehome/client.js";
 import { NO_HOME_YET } from "../vomehome/instances.js";
-import { registerAllTools } from "../tools/index.js";
+import { COMPACT_INSTRUCTIONS, registerTools, wantsCompact } from "../tools/compact.js";
 import { registerGuidance, serverInstructions } from "../guidance/register.js";
 import { MAX_TOOL_INPUT_ELEMENTS, SERVER_NAME, SERVER_VERSION, setClientMode } from "../version.js";
 import { ToolUsage, withToolUsage } from "./toolUsage.js";
@@ -518,9 +518,11 @@ export async function startMcpHttpServer(args: ServeArgs, logger: Logger): Promi
 	): Promise<void> {
 		const clientName = revive ? revive.clientName : clientNameFrom(body);
 		const memoryKey = memoryKeyFor(token, clientName);
-		const pinned = revive
-			? null
-			: new URL(req.url ?? "/", "http://localhost").searchParams.get("instance")?.trim() || null;
+		const params = new URL(req.url ?? "/", "http://localhost").searchParams;
+		const pinned = revive ? null : params.get("instance")?.trim() || null;
+		// Read on a revived session too: the client still has the list it was
+		// given, and every request it sends carries the same URL.
+		const compact = wantsCompact(params.get("tools"));
 		const ctx = await contextForToken(token, memoryKey, clientName, pinned, revive?.instanceId ?? null);
 		// For the instructions below. Before the check on a session revived
 		// meanwhile, so nothing is awaited between that check and registering.
@@ -544,12 +546,13 @@ export async function startMcpHttpServer(args: ServeArgs, logger: Logger): Promi
 			{
 				instructions: serverInstructions({
 					noHomeYet: ctx.instances.sessionActiveId() === "" ? NO_HOME_YET : undefined,
-					ownerRules: ctx.rules?.text()
+					ownerRules: ctx.rules?.text(),
+					compact: compact ? COMPACT_INSTRUCTIONS : undefined
 				}),
 				maxToolInputElements: MAX_TOOL_INPUT_ELEMENTS
 			}
 		);
-		registerAllTools(withToolUsage(server, usage), ctx);
+		registerTools(server, ctx, { compact, count: (s) => withToolUsage(s, usage) });
 		registerGuidance(server);
 
 		const remember = (sessionId: string): void => {

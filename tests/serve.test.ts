@@ -746,6 +746,16 @@ describe("MCP HTTP server", () => {
 		await again.close();
 	});
 
+	it("lists three tools when the client's URL asks for the compact list, beside a pin", async () => {
+		const client = await connectTo(`${endpoint}?instance=inst-two&tools=compact`);
+		const names = (await client.listTools()).tools.map((tool) => tool.name);
+		expect(names).toEqual(["ha_find_tools", "ha_use_read_tool", "ha_use_change_tool"]);
+		expect(client.getInstructions()).toMatch(/ha_find_tools finds a tool/);
+		const result = await client.callTool({ name: "ha_use_read_tool", arguments: { name: "ha_get_config" } });
+		expect((result.content as { text: string }[])[0]?.text).toContain("Test Cottage");
+		await client.close();
+	});
+
 	it("ignores a pin the token cannot reach", async () => {
 		/** A pin is held to the grant like memory is: a revoked instance is never reached through it. */
 		const client = await connectTo(`${endpoint}?instance=inst-elsewhere`);

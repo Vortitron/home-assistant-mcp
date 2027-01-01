@@ -5,7 +5,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { loadConfig, validateConfig } from "./config.js";
 import { createLogger } from "./logger.js";
 import { createToolContext, describeMode } from "./context.js";
-import { registerAllTools } from "./tools/index.js";
+import { COMPACT_INSTRUCTIONS, registerTools } from "./tools/compact.js";
 import { runDoctor } from "./cli/doctor.js";
 import { runTunnel } from "./cli/tunnel.js";
 import { runServe } from "./cli/serve.js";
@@ -58,9 +58,15 @@ async function main(): Promise<void> {
 	await ctx.rules?.load();
 	const server = new McpServer(
 		{ name: SERVER_NAME, version: SERVER_VERSION },
-		{ instructions: serverInstructions({ ownerRules: ctx.rules?.text() }), maxToolInputElements: MAX_TOOL_INPUT_ELEMENTS }
+		{
+			instructions: serverInstructions({
+				ownerRules: ctx.rules?.text(),
+				compact: config.compactTools ? COMPACT_INSTRUCTIONS : undefined
+			}),
+			maxToolInputElements: MAX_TOOL_INPUT_ELEMENTS
+		}
 	);
-	registerAllTools(server, ctx);
+	registerTools(server, ctx, { compact: config.compactTools });
 	registerGuidance(server);
 
 	const transport = new StdioServerTransport();

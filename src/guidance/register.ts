@@ -19,11 +19,14 @@ export const GUIDANCE_INSTRUCTIONS =
 
 /**
  * The session's instructions: what to do first when the key reaches no home,
- * then the owner's rules, then the guides. The rules come before the guides
+ * then how a compact session reaches its tools (one sentence, and no call
+ * works without it), then the owner's rules, then the guides. The rules come before the guides
  * because Claude Code keeps only about 2 KB of this.
  */
-export function serverInstructions(options: { noHomeYet?: string; ownerRules?: string } = {}): string {
-	return [options.noHomeYet, options.ownerRules, GUIDANCE_INSTRUCTIONS].filter(Boolean).join("\n\n");
+export function serverInstructions(
+	options: { noHomeYet?: string; ownerRules?: string; compact?: string } = {}
+): string {
+	return [options.noHomeYet, options.compact, options.ownerRules, GUIDANCE_INSTRUCTIONS].filter(Boolean).join("\n\n");
 }
 
 /**

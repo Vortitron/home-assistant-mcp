@@ -163,6 +163,8 @@ export interface Config {
 	vomehome: VomeHomeConfig;
 	/** HA_AI_RULES: the user's own rules for the AI, set on this machine. */
 	aiRules: string;
+	/** MCP_TOOLS=compact: three tools in place of the full list (tools/compact.ts). */
+	compactTools: boolean;
 }
 
 export interface ConfigProblem {
@@ -402,6 +404,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 		// and nothing to enable separately — if HA is brokered, ESPHome is too.
 		esphome: { brokered, enabled: brokered },
 		aiRules: (env.HA_AI_RULES ?? "").trim(),
+		compactTools: (env.MCP_TOOLS ?? "").trim().toLowerCase() === "compact",
 		nodered: {
 			url: noderedUrl,
 			token: (env.NODERED_TOKEN ?? "").trim(),

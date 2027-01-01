@@ -6,6 +6,7 @@ import { evaluateConfigWrite, evaluateDomainWrite } from "../safety.js";
 import { errorResult, getFriendlyName, jsonResult, runTool, type ToolContext } from "./helpers.js";
 import { listCategories, listLabels } from "./organisation.js";
 import { bestPracticeReply } from "../guidance/register.js";
+import { changedSince, ifRevisionSchema, revisionOf } from "./revision.js";
 
 const AUTOMATION_PREFIX = "automation.";
 
@@ -190,7 +191,7 @@ export function registerAutomationTools(server: McpServer, ctx: ToolContext): vo
 				}
 				try {
 					const config = await ctx.rest.getAutomationConfig(id);
-					return jsonResult({ id, config });
+					return jsonResult({ id, revision: revisionOf(config), config });
 				} catch (error) {
 					if (!isNotFound(error)) throw error;
 					if (!state) {
@@ -237,11 +238,12 @@ export function registerAutomationTools(server: McpServer, ctx: ToolContext): vo
 				check_only: z
 					.boolean()
 					.optional()
-					.describe("Only run the best-practice check and return its warnings; save nothing (needs no write access).")
+					.describe("Only run the best-practice check and return its warnings; save nothing (needs no write access)."),
+				if_revision: ifRevisionSchema
 			},
 			annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }
 		},
-		async ({ automation_id, config, check_only }) =>
+		async ({ automation_id, config, check_only, if_revision }) =>
 			runTool(ctx.logger, "ha_set_automation", async () => {
 				if (check_only) {
 					return jsonResult({ saved: false, automation_id, ...(await bestPracticeReply(ctx, "automation", config, false)) });
@@ -250,6 +252,10 @@ export function registerAutomationTools(server: McpServer, ctx: ToolContext): vo
 				if (!decision.allowed) {
 					return errorResult(`Refused: ${decision.reason}`);
 				}
+				const changed = await changedSince(if_revision, "ha_get_automation", () =>
+					ctx.rest.getAutomationConfig(automation_id)
+				);
+				if (changed) return changed;
 				const result = await ctx.rest.upsertAutomationConfig(automation_id, config);
 				return jsonResult({
 					saved: true,

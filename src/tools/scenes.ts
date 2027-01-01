@@ -5,6 +5,7 @@ import { HaApiError } from "../ha/restClient.js";
 import type { HaState } from "../ha/types.js";
 import { errorResult, getFriendlyName, jsonResult, runTool, type ToolContext } from "./helpers.js";
 import { CONFIGURE_NOTE, CONTROL_NOTE } from "./wsCommands.js";
+import { changedSince, ifRevisionSchema, revisionOf } from "./revision.js";
 
 /**
  * Scenes, by the scene editor's config API.
@@ -179,7 +180,7 @@ export function registerSceneTools(server: McpServer, ctx: ToolContext): void {
 			runTool(ctx.logger, "ha_get_scene", async () => {
 				const { id, entity_id } = await resolveSceneId(ctx, scene);
 				const config = await ctx.rest.getSceneConfig(id);
-				return jsonResult({ id, ...(entity_id ? { entity_id } : {}), config });
+				return jsonResult({ id, ...(entity_id ? { entity_id } : {}), revision: revisionOf(config), config });
 			})
 	);
 
@@ -208,11 +209,12 @@ export function registerSceneTools(server: McpServer, ctx: ToolContext): void {
 				capture_devices: z
 					.array(z.string())
 					.optional()
-					.describe("Devices (ids from ha_list_devices) whose controllable entities the scene saves.")
+					.describe("Devices (ids from ha_list_devices) whose controllable entities the scene saves."),
+				if_revision: ifRevisionSchema
 			},
 			annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }
 		},
-		async ({ scene_id, config, capture_entities, capture_devices }) =>
+		async ({ scene_id, config, capture_entities, capture_devices, if_revision }) =>
 			runTool(ctx.logger, "ha_set_scene", async () => {
 				const safety = ctx.instances.currentSafety();
 				const decision = evaluateConfigWrite(safety);
@@ -297,6 +299,8 @@ export function registerSceneTools(server: McpServer, ctx: ToolContext): void {
 				if (denied) {
 					return errorResult(`Refused: ${denied}`);
 				}
+				const changed = await changedSince(if_revision, "ha_get_scene", () => ctx.rest.getSceneConfig(target.id));
+				if (changed) return changed;
 				const result = await ctx.rest.upsertSceneConfig(target.id, body);
 				return jsonResult({
 					saved: true,

@@ -3,6 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { evaluateConfigWrite } from "../safety.js";
 import { errorResult, jsonResult, runTool, type ToolContext } from "./helpers.js";
 import { bestPracticeReply } from "../guidance/register.js";
+import { changedSince, ifRevisionSchema, revisionOf } from "./revision.js";
 
 /**
  * Scripts, by the same config API as automations.
@@ -43,7 +44,7 @@ export function registerScriptTools(server: McpServer, ctx: ToolContext): void {
 					return errorResult(`'${script}' is not a script id: lowercase letters, digits and underscores only.`);
 				}
 				const config = await ctx.rest.getScriptConfig(id);
-				return jsonResult({ id, config });
+				return jsonResult({ id, revision: revisionOf(config), config });
 			})
 	);
 
@@ -69,11 +70,12 @@ export function registerScriptTools(server: McpServer, ctx: ToolContext): void {
 				check_only: z
 					.boolean()
 					.optional()
-					.describe("Only run the best-practice check and return its warnings; save nothing (needs no write access).")
+					.describe("Only run the best-practice check and return its warnings; save nothing (needs no write access)."),
+				if_revision: ifRevisionSchema
 			},
 			annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }
 		},
-		async ({ script_id, config, check_only }) =>
+		async ({ script_id, config, check_only, if_revision }) =>
 			runTool(ctx.logger, "ha_set_script", async () => {
 				if (check_only) {
 					return jsonResult({ saved: false, script_id, ...(await bestPracticeReply(ctx, "script", config, false)) });
@@ -86,6 +88,8 @@ export function registerScriptTools(server: McpServer, ctx: ToolContext): void {
 				if (!SCRIPT_ID.test(id)) {
 					return errorResult(`'${script_id}' is not a script id: lowercase letters, digits and underscores only.`);
 				}
+				const changed = await changedSince(if_revision, "ha_get_script", () => ctx.rest.getScriptConfig(id));
+				if (changed) return changed;
 				const result = await ctx.rest.upsertScriptConfig(id, config);
 				return jsonResult({
 					saved: true,

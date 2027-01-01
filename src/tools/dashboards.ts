@@ -3,6 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { evaluateConfigWrite } from "../safety.js";
 import { errorResult, jsonResult, runTool, type ToolContext } from "./helpers.js";
 import { bestPracticeReply } from "../guidance/register.js";
+import { changedSince, ifRevisionSchema, revisionOf } from "./revision.js";
 
 /** Send a Lovelace WebSocket command (direct WS or VomeHome broker). */
 async function lovelaceCommand<T>(
@@ -55,7 +56,7 @@ export function registerDashboardTools(server: McpServer, ctx: ToolContext): voi
 					command.url_path = url_path;
 				}
 				const config = await lovelaceCommand<Record<string, unknown>>(ctx, command);
-				return jsonResult({ url_path: url_path ?? "lovelace", config });
+				return jsonResult({ url_path: url_path ?? "lovelace", revision: revisionOf(config), config });
 			})
 	);
 
@@ -75,11 +76,12 @@ export function registerDashboardTools(server: McpServer, ctx: ToolContext): voi
 				check_only: z
 					.boolean()
 					.optional()
-					.describe("Only run the best-practice check and return its warnings; save nothing (needs no write access).")
+					.describe("Only run the best-practice check and return its warnings; save nothing (needs no write access)."),
+				if_revision: ifRevisionSchema
 			},
 			annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }
 		},
-		async ({ url_path, config, check_only }) =>
+		async ({ url_path, config, check_only, if_revision }) =>
 			runTool(ctx.logger, "ha_save_dashboard", async () => {
 				if (check_only) {
 					return jsonResult({ saved: false, url_path, ...(await bestPracticeReply(ctx, "dashboard", config, false)) });
@@ -88,6 +90,10 @@ export function registerDashboardTools(server: McpServer, ctx: ToolContext): voi
 				if (!decision.allowed) {
 					return errorResult(decision.reason);
 				}
+				const changed = await changedSince(if_revision, "ha_get_dashboard", () =>
+					lovelaceCommand(ctx, { type: "lovelace/config", url_path })
+				);
+				if (changed) return changed;
 				await lovelaceCommand(ctx, {
 					type: "lovelace/config/save",
 					url_path,

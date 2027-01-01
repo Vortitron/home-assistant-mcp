@@ -803,6 +803,7 @@ describe("automations defined in YAML packages", () => {
 		});
 		expect(jsonOf(await server.call("ha_get_automation", { automation: "automation.ui_made" }))).toEqual({
 			id: "ui1",
+			revision: expect.stringMatching(/^[0-9a-f]{12}$/),
 			config: { alias: "UI made" }
 		});
 	});

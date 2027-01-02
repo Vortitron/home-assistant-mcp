@@ -1,26 +1,21 @@
 {
 	"about": "Every homeassistant-ai/ha-mcp tool mapped to ours. status: covered (we do it), partial (we do some of it; note says what not), gap (we can't), not-wanted (deliberately not; note says why), unreviewed (new, needs a status). weight 1-3: how much a user would miss it. params: what was last reviewed, stamped by scripts/ha-mcp-parity.py --accept. Check: python3 -I scripts/ha-mcp-parity.py --gaps",
-	"reviewed_against": "ec00f50e 2026-12-22",
-	"reviewed_on": "2026-12-22",
+	"reviewed_against": "11bbc663 2026-12-28",
+	"reviewed_on": "2026-12-28",
 	"tools": {
-		"ha_bulk_control": {
+		"ha_call_assist": {
 			"status": "partial",
-			"weight": 1,
+			"weight": 2,
 			"ours": [
 				"ha_call_service"
 			],
-			"note": "one service over many entity_ids works; no mixed batch of different calls, no dry run, no per-operation state verification",
+			"note": "we have no call into Core's Assist tools: an agent must name the exact domain, service and entity_id (ha_call_service with a target) instead of 'turn off the kitchen lights' resolved by Core against the exposed entities, and there is no volume step or stop command",
 			"params": {
-				"operations": [],
-				"parallel": [],
-				"selector": [],
-				"action": [],
-				"parameters": [],
-				"timeout_seconds": [],
-				"validate_first": [],
-				"dry_run": []
+				"tool": [],
+				"data": [],
+				"wait": []
 			},
-			"summary": "Manage explicit operations or one deterministic structural bulk action."
+			"summary": "Call one of Home Assistant's own Assist tools to control devices: turn on or off, open or close, lock or unlock, press a button, set a position or stop, and set lights, climate, fans, humidifiers, med"
 		},
 		"ha_call_event": {
 			"status": "covered",
@@ -41,18 +36,20 @@
 				"ha_ws_command",
 				"ha_supervisor_api"
 			],
-			"note": "ws_command is ha_ws_command, classified by the portal per key (reads ha:read, the rest ha:config, camera/ etc. their tick, auth/ and debug_console/ never); no wait/verbose/result_fields shaping",
+			"note": "ws_command is ha_ws_command, classified by the portal per key (reads ha:read, the rest ha:config, camera/ etc. their tick, auth/ and debug_console/ never); target block (entity/area/device/label) covered; no wait/verbose/result_fields shaping and no state check of what the call reached; their ha_bulk_control and ha_get_operation_status are now folded into it",
 			"params": {
 				"domain": [],
 				"service": [],
 				"entity_id": [],
 				"data": [],
+				"target": [],
 				"return_response": [],
 				"wait": [],
 				"verbose": [],
 				"result_fields": [],
 				"result_attribute_keys": [],
-				"ws_command": []
+				"ws_command": [],
+				"BestPracticeKey": []
 			},
 			"summary": "Call any Home Assistant service or WebSocket command: the catch-all escape hatch."
 		},
@@ -393,7 +390,7 @@
 				"ha_create_dashboard",
 				"ha_update_dashboard"
 			],
-			"note": "no config_hash guard or patch-style edit",
+			"note": "no config_hash guard or patch-style edit; no overview_preferences, set_default (default dashboard) or take_control (YAML-mode dashboard) on save; ha_ws_command lovelace/dashboards can reach them",
 			"params": {
 				"url_path": [],
 				"config": [],
@@ -404,6 +401,10 @@
 				"icon": [],
 				"require_admin": [],
 				"show_in_sidebar": [],
+				"allow_single_word": [],
+				"set_default": [],
+				"take_control": [],
+				"overview_preferences": [],
 				"MandatoryBPS": [],
 				"BestPracticeKey": [],
 				"return_screenshot": [],
@@ -626,7 +627,7 @@
 				"ha_render_template",
 				"ha_watch_states"
 			],
-			"note": "template render covered; testing an automation condition or waiting on a trigger not",
+			"note": "template render covered; ha_watch_states waits on states, but there is no testing an automation condition, waiting on a trigger or watching a condition (their watch)",
 			"params": {
 				"template": [],
 				"condition": [],
@@ -634,7 +635,7 @@
 				"variables": [],
 				"strict": [],
 				"timeout": [],
-				"report_errors": []
+				"watch": []
 			},
 			"summary": "Execute a Jinja2 template render, an automation condition check, or a trigger wait, in Home Assistant."
 		},
@@ -672,10 +673,7 @@
 			"note": "",
 			"params": {
 				"entity_id": [],
-				"domain": [
-					"automation",
-					"script"
-				],
+				"domain": [],
 				"item_id": [],
 				"run_id": [],
 				"context_id": [],
@@ -880,7 +878,7 @@
 				"ha_get_error_log",
 				"ha_get_supervisor_log"
 			],
-			"note": "no host journal by boot/identifier, no fault log",
+			"note": "no host journal by boot/identifier, no fault log, no log_format choice",
 			"params": {
 				"source": [
 					"error_log",
@@ -918,22 +916,10 @@
 					"boots",
 					"identifiers"
 				],
-				"slug": []
+				"slug": [],
+				"log_format": []
 			},
 			"summary": "Get Home Assistant logs from various sources."
-		},
-		"ha_get_operation_status": {
-			"status": "partial",
-			"weight": 1,
-			"ours": [
-				"ha_watch_states"
-			],
-			"note": "part of their bulk control",
-			"params": {
-				"operation_id": [],
-				"timeout_seconds": []
-			},
-			"summary": "Get the status of one or more device operations with real-time WebSocket verification."
 		},
 		"ha_get_overview": {
 			"status": "partial",
@@ -943,7 +929,7 @@
 				"ha_list_entities",
 				"ha_list_areas"
 			],
-			"note": "no single-call home overview",
+			"note": "no single-call home overview (their rows are now Core's own)",
 			"params": {
 				"detail_level": [
 					"full",
@@ -983,9 +969,23 @@
 				"ha_list_repairs",
 				"ha_radio_status"
 			],
-			"note": "Zigbee (ZHA), Z-Wave JS, Matter and Thread network health is ha_radio_status (plus a Zigbee2MQTT note); still no HA system_health/info or database size",
+			"note": "Zigbee (ZHA), Z-Wave JS, Matter and Thread network health is ha_radio_status (plus a Zigbee2MQTT note); repairs are ha_list_repairs; still no HA system_health/info, config check, config-entry health, dead entities, integration startup times or database size in one call",
 			"params": {
-				"include": [],
+				"include": [
+					"config_check",
+					"config_entry_health",
+					"config_flows",
+					"database_usage",
+					"dead_entities",
+					"integration_startup",
+					"matter_network",
+					"repairs",
+					"supervisor",
+					"thread_network",
+					"zha_network",
+					"zha_network_full",
+					"zwave_network"
+				],
 				"include_dismissed_repairs": [],
 				"refresh_database_usage": []
 			},
@@ -1120,7 +1120,7 @@
 				"vome_list_changes",
 				"vome_undo_change"
 			],
-			"note": "HA backups via the Supervisor API. Edits: Vome's broker keeps the old version of every config change any key makes (automations, scripts, scenes, dashboards, helpers, registries, energy, files) in the home, lists it and undoes it (vome_list_changes, vome_undo_change, and on vome.io); a changed-since check shows both versions. No diff/export/import of snapshots, no backup settings; from_previous_dir (reading their own earlier auto-backup folder after an upgrade) does not apply: Vome's change history is not moved between releases",
+			"note": "HA backups via the Supervisor API. Edits: Vome's broker keeps the old version of every config change any key makes (automations, scripts, scenes, dashboards, helpers, registries, energy, files) in the home, lists it and undoes it (vome_list_changes, vome_undo_change, and on vome.io); a changed-since check shows both versions. No diff/export/import of snapshots, no backup settings (default location, locations, schedule: only ha_ws_command backup/config/update), no restore of Home Assistant or password-protected restore options; from_previous_dir (reading their own earlier auto-backup folder after an upgrade) does not apply: Vome's change history is not moved between releases",
 			"params": {
 				"scope": [
 					"edits",
@@ -1140,17 +1140,21 @@
 				],
 				"name": [],
 				"backup_id": [],
+				"locations": [],
+				"restore_homeassistant": [],
 				"restore_database": [],
 				"restore_addons": [],
 				"restore_folders": [],
+				"restore_password": [],
 				"include_homeassistant": [],
 				"include_database": [],
 				"include_addons": [],
 				"include_all_addons": [],
 				"include_folders": [],
-				"safety_backup": [],
 				"confirm": [],
 				"update_backup_settings": [],
+				"backup_settings": [],
+				"default_backup_mount": [],
 				"domain": [],
 				"entity_id": [],
 				"backup_name": [],
@@ -1295,14 +1299,15 @@
 				"ha_list_ai_tools",
 				"ha_call_ai_tool"
 			],
-			"note": "no conversation-agent or wake-word management. llm_api covered: ha_list_ai_tools / ha_call_ai_tool, behind the key's own ha:tools tick, a confirm step and a check of the arguments; Core's built-in tools and connected MCP servers are left out on purpose (they would go round the key's permissions)",
+			"note": "no conversation-agent or wake-word management. llm_api covered: ha_list_ai_tools / ha_call_ai_tool, behind the key's own ha:tools tick, a confirm step and a check of the arguments; Core's built-in tools and connected MCP servers are left out on purpose (they would go round the key's permissions); their write now needs the best-practices key in strict mode, ours does not",
 			"params": {
 				"command": [],
 				"integration": [],
 				"llm_api": [],
 				"data": [],
 				"listen": [],
-				"timeout": []
+				"timeout": [],
+				"BestPracticeKey": []
 			},
 			"summary": "Manage Assist through its integrations' own WebSocket commands and services, and call the tools of the LLM APIs registered in Home Assistant: pipelines, conversation agents, speech engines, satellites"
 		},
@@ -1354,14 +1359,18 @@
 				"ha_call_service",
 				"ha_write_config_file"
 			],
-			"note": "frontend.set_theme and theme files work; no theme listing",
+			"note": "frontend.set_theme and theme files work; no theme listing or summary",
 			"params": {
 				"action": [],
 				"theme_name": [],
 				"theme_name_dark": [],
 				"expected_current": [],
 				"force": [],
-				"value": []
+				"value": [],
+				"detail_level": [
+					"full",
+					"summary"
+				]
 			},
 			"summary": "Manage Home Assistant frontend themes."
 		},
@@ -1374,11 +1383,11 @@
 				"ha_ignore_repair",
 				"ha_fix_repair"
 			],
-			"note": "update.install works, and ha_fix_repair runs a repair's fix (0.28.0); no release notes or skip",
+			"note": "update.install works, and ha_fix_repair runs a repair's fix (0.28.0); no release notes or skip; no install by the Updates page's groups (Core last, backup choice as the update dialog)",
 			"params": {
 				"action": [],
 				"entity_ids": [],
-				"categories": [],
+				"groups": [],
 				"include_skipped": [],
 				"include_release_notes": [],
 				"backup": [],
@@ -1542,7 +1551,7 @@
 				"ha_get_entity_registry",
 				"ha_search_related"
 			],
-			"note": "entity search covered; which automations/scripts/scenes use an entity, device or area via search/related; no free-text search inside configs or dashboards",
+			"note": "entity search covered; which automations/scripts/scenes use an entity, device or area via search/related; no free-text search inside configs or dashboards; no filter by label, device, integration, device class, disabled_by or voice assistant exposure, and no registry fields in the result",
 			"params": {
 				"query": [],
 				"domain_filter": [],
@@ -1553,6 +1562,13 @@
 				"exact_match": [],
 				"include_hidden": [],
 				"include_disabled": [],
+				"disabled_by": [],
+				"device_filter": [],
+				"device_class_filter": [],
+				"integration_filter": [],
+				"label_filter": [],
+				"voice_assistant_filter": [],
+				"status_filter": [],
 				"registry_type": [],
 				"include_config": [],
 				"group_by_domain": [],
@@ -1560,7 +1576,9 @@
 				"state_filter": [],
 				"result_fields": [],
 				"fields": [],
-				"config_time_budget": []
+				"config_time_budget": [],
+				"search_timeout": [],
+				"reply_timeout": []
 			},
 			"summary": "Search for entities (lights, sensors, switches, climate, etc.) by name, domain, or area — AND inside automation/script/scene/helper/dashboard configurations — in one call."
 		},
@@ -1782,6 +1800,18 @@
 		"instance_identifier": {
 			"status": "not-wanted",
 			"note": "a server setting that renames tools (ha1_...) so several homes can sit in one client; each of our keys is its own endpoint and the client names the connection, so nothing to rename"
+		},
+		"strict_best_practices_gate": {
+			"status": "not-wanted",
+			"note": "their strict mode now also gates ha_call_service and ha_manage_pipeline, with strict_bps_ungated_tools to opt tools out; it is the MCP server's own policy setting. Ours: saves return warnings and per-key permissions decide what a key may do"
+		},
+		"redaction_of_response_fields": {
+			"status": "not-wanted",
+			"note": "their redaction list can now name fields of any tool response (also <entity_id>:<name>); it is the server's own security setting. Ours: keys are scoped by permission and secrets are not returned"
+		},
+		"settings_search": {
+			"status": "not-wanted",
+			"note": "search box on their Server Settings tab; their own settings UI, we have none"
 		}
 	}
 }
